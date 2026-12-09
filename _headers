@@ -35,6 +35,22 @@
 /ops
   X-Robots-Tag: noindex, nofollow
 
+# The post-payment page (thanks.html, served at /thanks; .html is stripped). The
+# Stripe redirect will carry ?session_id=cs_live_..., so no referrer may leave
+# this page. When two matching rules set the same header, Pages joins the values
+# with a comma, so "! Referrer-Policy" first removes the /* value and the line
+# after it sets the only one. Noindex lives here and in the page's meta tag,
+# never in robots.txt (seo_build rewrites that file on every refresh).
+/thanks
+  X-Robots-Tag: noindex, nofollow
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+
+/thanks.html
+  X-Robots-Tag: noindex, nofollow
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+
 # The promo switch (js/promo-switch.js) decides whether a promotion shows on the
 # homepage, /offer and /offer/. A browser must check it again on every page view,
 # so a code that is switched off goes off for returning visitors too, not only
