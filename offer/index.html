@@ -76,8 +76,6 @@
   footer{border-top:1px solid var(--border);margin-top:44px;padding:22px 0 40px;color:var(--muted);font-size:12.5px;text-align:center}
   footer b{color:var(--muted)}
 </style>
-<!-- Promotion codes are switched in ONE place, /js/promo-switch.js (FIRST90 is OFF). -->
-<script src="/js/promo-switch.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -93,10 +91,9 @@
   <div class="livestrip"><span class="dot"></span> <span id="live">Permits from towns across Massachusetts · new file every Monday</span></div>
 
   <div class="offer">
-    <!-- FIRST90 is OFF (see /js/promo-switch.js): the full-price block shows, and the
-         $9.90 block waits in the template below, unchanged. Both CTAs keep the cta1 id, so
+    <!-- Keep the cta1 and cta2 ids on this page's two buy links:
          the /offer/click beacon counts whichever one is on the page. -->
-    <div data-promo-off="FIRST90">
+    <div>
     <div class="tag">Weekly Feed</div>
     <div class="price">
       <span class="now">$99</span>
@@ -105,23 +102,12 @@
     <p class="then">A new file every Monday · cancel anytime</p>
     <a class="cta" id="cta1" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01" rel="nofollow">Start the weekly feed: $99/mo &rarr;</a>
     </div>
-    <template data-promo="FIRST90">
-    <div class="tag">New customer offer</div>
-    <div class="price">
-      <span class="was">$99</span>
-      <span class="now">$9.90</span>
-      <span class="per">first month</span>
-    </div>
-    <p class="then">90% off your first month, then $99/mo · cancel anytime</p>
-    <a class="cta" id="cta1" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01?prefilled_promo_code=FIRST90" rel="nofollow">Start for $9.90 &rarr;</a>
-    </template>
-    <script>window.mpPromo&&mpPromo("FIRST90")</script>
-    <p class="guarantee"><b>Founder guarantee:</b> if your first month doesn't pay for itself, I refund it. No forms, no argument. — Pat</p>
+    <p class="guarantee"><b>Founder guarantee:</b> if your first month doesn't pay for itself, I refund it. No forms, no argument.<br>Pat</p>
   </div>
 
   <h2>Why a permit is the best lead you can get</h2>
   <div class="grid">
-    <div class="card"><div class="n">01</div><h3>Funded intent</h3><p>A permit means the homeowner is approved and about to spend. Not a tire-kicker — a real, dated project.</p></div>
+    <div class="card"><div class="n">01</div><h3>Funded intent</h3><p>A permit means the homeowner is approved and about to spend. Not a tire-kicker: a real, dated project.</p></div>
     <div class="card"><div class="n">02</div><h3>Everything to win it</h3><p>Full address and project type, plus the permit holder and declared value where the town lists them, so you can reach out and personalize the pitch.</p></div>
     <div class="card"><div class="n">03</div><h3>Weekly and filterable</h3><p>A new file every Monday, filterable by trade and town. Every row shows its date.</p></div>
   </div>
@@ -136,24 +122,19 @@
   </ul>
 
   <div class="why">
-    <p>A building permit is a <b>public record of real, approved work</b>: a dated project at a real address. That is what every lead in the file is.</p>
+    <p>A building permit is a <b>record of real, approved work</b>: a dated project at a real address. That is what every lead in the file is.</p>
   </div>
 
   <div class="final">
-    <div data-promo-off="FIRST90">
+    <div>
     <a class="cta sm" id="cta2" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01" rel="nofollow">Start the weekly feed: $99/mo &rarr;</a>
     <p class="guarantee" style="margin-top:12px">cancel anytime · month-one money-back</p>
     </div>
-    <template data-promo="FIRST90">
-    <a class="cta sm" id="cta2" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01?prefilled_promo_code=FIRST90" rel="nofollow">Get this week's leads — $9.90 &rarr;</a>
-    <p class="guarantee" style="margin-top:12px">then $99/mo · cancel anytime · month-one money-back</p>
-    </template>
-    <script>window.mpPromo&&mpPromo("FIRST90")</script>
   </div>
 
   <footer>
-    <b>MassPermits</b> — building-permit leads for Massachusetts contractors.<br>
-    Compiled from public municipal building-permit records. Questions? hello@masspermits.com
+    <b>MassPermits</b>: building-permit leads for Massachusetts contractors.<br>
+    Questions? hello@masspermits.com
   </footer>
 
 </div>

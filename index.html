@@ -11,7 +11,11 @@
 <meta property="og:description" content="Building permits from across Massachusetts, by trade and town, with the full address and project type, plus the permit holder and declared value where the town lists them. Weekly feed $99/mo, free sample first.">
 <meta property="og:url" content="https://masspermits.com/">
 <meta property="og:site_name" content="MassPermits">
+<meta property="og:image" content="https://masspermits.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://masspermits.com/og.png">
 <!-- The site-wide Organization entity. The @id MUST match the one seo_build
      emits on every generated page (SITE + "/#org"): without it the homepage
      declared a SECOND, anonymous organization on the root URL, which is the
@@ -25,7 +29,7 @@
      generated pages. "name" removed earlier because it read as owner name, which is never
      shipped. The permit holder and the declared value are qualified because many towns
      publish neither. -->
-<meta name="description" content="Building permits from towns across Massachusetts, sorted by trade and town, delivered as ready-to-work leads. Roofing, solar, HVAC, pools, remodels and more, with the full address and project type, plus the permit holder and declared value where the town lists them. Weekly feed $99/mo, free sample first.">
+<meta name="description" content="Massachusetts building permits sorted into contractor leads by trade and town. A new file every Monday, $99 a month, cancel anytime. Free sample first.">
 <!-- Real files, not a data: URI. A browser renders an inline SVG emoji happily, which is
      why this looked fine on the page, but Google cannot use a data URI as a site icon and
      nothing answered /favicon.ico either, so every search result fell back to the generic
@@ -146,9 +150,6 @@
   .flabel{flex:0 0 100%;text-align:left;font-size:13px;line-height:1.3;color:var(--muted)}
   a.inl{text-decoration:underline;text-underline-offset:2px}
 </style>
-<!-- Promotion codes are switched in ONE place, /js/promo-switch.js. Loaded here, before
-     the body, so a code that is switched on shows without moving the page. -->
-<script src="/js/promo-switch.js"></script>
 <meta name="mp-schema-v" content="1">
 <meta name="mp-static-v" content="1">
 </head>
@@ -161,17 +162,6 @@
   </header>
 
   <main id="main">
-  <!-- FOUNDER2026 banner: OFF until Patrick confirms in Stripe that the code applies at
-       checkout (2026-10-04: it did not, in two sessions, while this banner said "Applied
-       automatically"). The markup is kept whole inside the template; switch it on in
-       /js/promo-switch.js, nowhere else. -->
-  <template data-promo="FOUNDER2026">
-  <a id="buy-banner" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01?prefilled_promo_code=FOUNDER2026" target="_blank" rel="noopener" style="display:block;text-decoration:none;color:inherit;background:rgba(45,212,191,.10);border:1px solid var(--teal);border-radius:10px;padding:10px 16px;text-align:center;font-size:14px;margin-top:6px">
-    🚀 <b style="color:var(--teal)">Founders' rate:</b> first month of the Weekly Feed for
-    <b>$49</b>. Applied automatically when you start here. <b style="color:var(--teal)">Start now &rarr;</b>
-  </a>
-  </template>
-  <script>window.mpPromo&&mpPromo("FOUNDER2026")</script>
 
   <div class="hero">
     <!-- The headline used to read "Every contractor lead in Massachusetts, the week the
@@ -184,7 +174,7 @@
       <select id="sel-trade" aria-label="Trade"></select>
       <select id="sel-area" aria-label="Area"></select>
     </div>
-    <a class="cta" id="buy-hero" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01" target="_blank" rel="noopener">Start the Monday feed — $99/mo &rarr;</a>
+    <a class="cta" id="buy-hero" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01" target="_blank" rel="noopener">Start the Monday feed, $99/mo &rarr;</a>
     <a class="subcta inl" id="hero-sample" href="#sample" style="color:var(--teal)">Or see a free sample first, no card needed</a>
     <span class="subcta">A new file every Monday. Cancel anytime.</span>
     <!-- EXISTING SUBSCRIBERS HAD NO ROUTE HOME. Until 2026-09-06 this page
@@ -219,14 +209,14 @@
 
   <h2 class="sr-only">How it works</h2>
   <div class="steps">
-    <div class="step"><div class="n">1</div><h3>We watch the permits</h3><p>Building permits from the Massachusetts towns we cover, pulled from public records and sorted by trade.</p></div>
+    <div class="step"><div class="n">1</div><h3>We watch the permits</h3><p>Building permits from the Massachusetts towns we cover, sorted by trade.</p></div>
     <!-- This step used to read "only the leads that fit your business", which
      promised a pre-scoped file. Delivery is one statewide bundle: an
      interactive dashboard you filter by trade and town, plus a master CSV
      and one CSV per trade. That is a superset, not a shortfall - but the
      old wording described a product we do not ship, so it now describes
      the one we do. -->
-    <div class="step"><div class="n">2</div><h3>You filter to your trade &amp; town</h3><p>Roofing, solar, HVAC, pools, remodels — every town we cover in one file, sorted by trade and filterable to exactly your patch.</p></div>
+    <div class="step"><div class="n">2</div><h3>You filter to your trade &amp; town</h3><p>Roofing, solar, HVAC, pools, remodels: every town we cover in one file, sorted by trade and filterable to exactly your patch.</p></div>
     <div class="step"><div class="n">3</div><h3>You reach out</h3><p>Full address and project type, plus the permit holder and declared value where the town lists them. Every row shows its date.</p></div>
   </div>
 
@@ -237,12 +227,7 @@
       <div class="pr" style="font-size:40px">$99 <small style="font-size:14px;color:var(--muted)">/ month</small></div>
       <div style="color:var(--good);font-weight:700;font-size:14px;margin:2px 0 12px">&asymp; $23 a week, for every trade and town we cover.</div>
       <div class="d">A new file every Monday, automatically: the full address and project type of each permit, plus the permit holder and declared value where the town lists them. Filter it to <span id="p-trade3">your trade and towns</span>.</div>
-      <a class="cta buy-feed" id="buy-feed" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01" style="display:block;margin-top:16px">Start my weekly feed — $99/mo &rarr;</a>
-      <!-- FOUNDER2026 pricing line: OFF with the banner, same switch (/js/promo-switch.js). -->
-      <template data-promo="FOUNDER2026">
-      <div style="color:var(--good);font-weight:700;font-size:13px;margin-top:9px">Founders' rate: first month $49 when you start from the banner at the top</div>
-      </template>
-      <script>window.mpPromo&&mpPromo("FOUNDER2026")</script>
+      <a class="cta buy-feed" id="buy-feed" href="https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01" style="display:block;margin-top:16px">Start my weekly feed, $99/mo &rarr;</a>
       <div style="color:var(--muted);font-size:12px;margin-top:7px">&#10003; Cancel anytime &nbsp; &#10003; Keep every lead you've received &nbsp; &#10003; Refund if month one doesn't pay for itself</div>
     </div>
     <div style="text-align:center;margin-top:14px">
@@ -255,7 +240,7 @@
   </div>
 
   <div class="capture" id="sample">
-    <h2>See the data first — free sample</h2>
+    <h2>See the data first: free sample</h2>
     <!-- Describes what the file ACTUALLY is. It is a ~1,000-lead browser file
          covering ~45 towns and every trade over a rolling few months, with its
          own trade/town filter — not "this week's batch in your trade", which is
@@ -267,11 +252,11 @@
       <input type="email" id="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@yourcompany.com" aria-describedby="signup-err" required>
       <button class="cta sm" type="submit">Send my free sample</button>
     </form>
-    <div class="ok" id="signup-ok" style="display:none">&#10003; Got it! Your free sample is ready —
+    <div class="ok" id="signup-ok" style="display:none">&#10003; Got it! Your free sample is ready:
       <a id="sample-dl" href="/api/sample" style="font-weight:800;text-decoration:underline">download it here</a>
       (also check your inbox).
       <div style="margin-top:16px">
-        <a class="cta sm" id="sample-feed-cta" href="#get" style="display:inline-block">Keep them coming — Weekly Feed, $99/mo &rarr;</a>
+        <a class="cta sm" id="sample-feed-cta" href="#get" style="display:inline-block">Keep them coming: Weekly Feed, $99/mo &rarr;</a>
         <div style="color:var(--muted);font-size:12px;margin-top:7px">A new file arrives every Monday. Cancel anytime.</div>
       </div>
     </div>
@@ -281,7 +266,7 @@
   <h2 class="sr-only">Questions</h2>
   <div class="faq">
     <h3>Where do the leads come from?</h3>
-    <p>Public municipal building-permit records — the same filings towns publish, gathered and organized so you don't have to.</p>
+    <p>New building permits from the Massachusetts towns we cover, sorted by trade and town so you don't have to.</p>
     <h3>How recent are they?</h3>
     <p>The weekly feed arrives every Monday, and you filter it to your trade and towns. Each town publishes on its own schedule, and some publish monthly or less often, so their permits arrive in batches when the town publishes. Every row shows its date, and <a class="inl" href="/research/coverage">the coverage page</a> names the towns that publish monthly and shows each town's date range.</p>
     <h3>Do I have to subscribe?</h3>
@@ -294,7 +279,7 @@
 
   <div id="digest" style="background:rgba(20,31,45,.68);border:1px solid var(--border);border-radius:14px;padding:24px 22px;margin:30px 0;text-align:center;backdrop-filter:blur(16px)">
     <h2 style="margin:0 0 6px;font-size:21px">Free: <span style="color:var(--teal)">This Week in MA Permits</span></h2>
-    <p style="color:var(--muted);margin:0 0 14px;font-size:14px">One email every Monday — which towns are surging, which trades are filing, and the week's biggest projects. No spam, one-click unsubscribe.</p>
+    <p style="color:var(--muted);margin:0 0 14px;font-size:14px">One email every Monday: which towns are surging, which trades are filing, and the week's biggest projects. No spam, one-click unsubscribe.</p>
     <form id="digest-form" style="display:flex;gap:8px;max-width:420px;margin:0 auto;flex-wrap:wrap;justify-content:center">
       <label for="digest-email" class="flabel">Your email address, for the weekly digest</label>
       <input type="email" id="digest-email" required placeholder="you@company.com" autocomplete="email"
@@ -322,29 +307,35 @@
       <a href="/pool-spa-leads-massachusetts">Pool &amp; spa leads</a> ·
       <a href="/new-construction-leads-massachusetts">New construction leads</a>
     </div>
-    <h2 style="font-size:18px;color:var(--text);margin:18px 0 8px">Building permits by top town</h2>
+    <!-- Town and guide links: HAND LIST, checked 2026-12-15. Every town below had a
+         deployed page that reads live (no coverage or paused note, a recent permit
+         list) and rows in the current weekly file. This list used to lead with Boston
+         and Worcester long after they left the file; nothing rebuilds it, so check each
+         target the day you change it, and replace it with a generated block once the
+         site rebuilds again. -->
+    <h2 style="font-size:18px;color:var(--text);margin:18px 0 8px">Building permits by town</h2>
     <div style="color:var(--muted)">
-      <a href="/permits/boston">Boston</a> · <a href="/permits/worcester">Worcester</a> ·
-      <a href="/permits/springfield">Springfield</a> · <a href="/permits/cambridge">Cambridge</a> ·
-      <a href="/permits/newton">Newton</a> · <a href="/permits/quincy">Quincy</a> ·
-      <a href="/permits/new-bedford">New Bedford</a> · <a href="/permits/fall-river">Fall River</a> ·
-      <a href="/permits/framingham">Framingham</a> · <a href="/permits/plymouth">Plymouth</a> ·
-      <a href="/permits/marlborough">Marlborough</a> · <a href="/permits/taunton">Taunton</a> ·
+      Cape Cod: <a href="/permits/falmouth">Falmouth</a> · <a href="/permits/mashpee">Mashpee</a> ·
+      <a href="/permits/sandwich">Sandwich</a> · <a href="/permits/bourne">Bourne</a> ·
+      <a href="/permits/chatham">Chatham</a><br>
+      Elsewhere: <a href="/permits/cambridge">Cambridge</a> · <a href="/permits/somerville">Somerville</a> ·
+      <a href="/permits/pittsfield">Pittsfield</a> · <a href="/permits/attleboro">Attleboro</a> ·
+      <a href="/permits/braintree">Braintree</a> · <a href="/permits/chicopee">Chicopee</a> ·
       <!-- No hardcoded town count here. This file is hand-maintained and the
            build never regenerates it, so any number typed here drifts silently
            from the hub it links to (it read "140" while the hub said 43). -->
-      <a href="/permits/">browse permits by town →</a>
+      <a href="/permits/">every town &rarr;</a>
     </div>
     <h2 style="font-size:18px;color:var(--text);margin:18px 0 8px">Town contractor guides</h2>
     <div style="color:var(--muted)">
-      <a href="/guides/boston-building-permits">Boston</a> ·
-      <a href="/guides/worcester-building-permits">Worcester</a> ·
-      <a href="/guides/new-bedford-building-permits">New Bedford</a> ·
-      <a href="/guides/framingham-building-permits">Framingham</a> ·
-      <a href="/guides/marlborough-building-permits">Marlborough</a> ·
-      <a href="/guides/everett-building-permits">Everett</a> ·
-      <a href="/guides/quincy-building-permits">Quincy</a> ·
-      <a href="/guides/cambridge-building-permits">Cambridge</a>
+      <a href="/guides/falmouth-building-permits">Falmouth</a> ·
+      <a href="/guides/mashpee-building-permits">Mashpee</a> ·
+      <a href="/guides/sandwich-building-permits">Sandwich</a> ·
+      <a href="/guides/bourne-building-permits">Bourne</a> ·
+      <a href="/guides/chatham-building-permits">Chatham</a> ·
+      <a href="/guides/cambridge-building-permits">Cambridge</a> ·
+      <a href="/guides/attleboro-building-permits">Attleboro</a> ·
+      <a href="/guides/braintree-building-permits">Braintree</a>
     </div>
 
     <!-- The homepage is the highest-authority page on the site (2,818 inbound
@@ -391,10 +382,7 @@
 const WEB3FORMS_KEY = "640c8bca-d620-496e-8db6-da6fbdef1bf5";
 // Stripe Payment Links. Paste the buy.stripe.com/... URLs here when created.
 // Until set, the Buy buttons fall back to the free-sample form (fails-soft).
-// The $49 first month rides ONLY on the founders banner. Every other feed button is full price.
-// The banner exists only while FOUNDER2026 is switched on in /js/promo-switch.js; while it is
-// off there is no #buy-banner and wireBuyButtons() leaves this link unused.
-const STRIPE_LINK_FOUNDER = "https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01?prefilled_promo_code=FOUNDER2026";
+// Every feed button is full price: $99 a month.
 const STRIPE_LINK_FEED = "https://buy.stripe.com/dRmdR80Ms8WzctM9ZJ4gg01";   // $99/mo        "MassPermits Weekly Feed"
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -433,7 +421,7 @@ function render(){
     let line = newest ? "Newest permit here: " + newest + ". " : "";
     if (lag > RECENT_DAYS) line += "None newer through " + fileNewest
       + ", the newest permit in the file. Some towns publish monthly, and some have stopped. ";
-    $("freshness").textContent = line + "From public municipal building-permit records. New file every Monday.";
+    $("freshness").textContent = line + "New file every Monday.";
   }
   const tb = $("teaser");
   const rows = seg.teaser || [];
@@ -446,9 +434,9 @@ function render(){
       <td><span class="blur">${t.addr}</span></td>
       <td><span class="badge">${t.trade}</span></td>
       <td class="val">${t.val}</td></tr>`).join("")
-      + `<tr class="lockrow"><td colspan="5">+ ${Math.max(0,(seg.count||0)-rows.length).toLocaleString()} more — full addresses unlocked in the weekly feed &#128274;</td></tr>`;
+      + `<tr class="lockrow"><td colspan="5">+ ${Math.max(0,(seg.count||0)-rows.length).toLocaleString()} more, full addresses unlocked in the weekly feed &#128274;</td></tr>`;
   } else {
-    tb.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px">No permits in this selection yet — try another trade or area.</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px">No permits in this selection yet. Try another trade or area.</td></tr>`;
   }
 }
 
@@ -516,13 +504,12 @@ function wireBuyButtons(){
   // the post-sample "keep them coming" CTA also deep-links to the $99 feed checkout
   const sc = $("sample-feed-cta");
   if(sc){ if(feedUrl){ sc.href = feedUrl; sc.target = "_blank"; } else sc.href = "#get"; }
-  // hero and banner already carry a live href in the served HTML; only enrich them
+  // the hero already carries a live href in the served HTML; only enrich it
   var hero = $("buy-hero"); if (hero && feedUrl) hero.href = feedUrl;
-  var banner = $("buy-banner"), founderUrl = stripeWith(STRIPE_LINK_FOUNDER); if (banner && founderUrl) banner.href = founderUrl;
   const live = !!feedUrl;
   $("buy-note").textContent = live
     ? "Secure checkout via Stripe."
-    : "Checkout opening soon — grab a free sample below in the meantime.";
+    : "Checkout opening soon. Grab a free sample below in the meantime.";
 }
 
 async function load(){
@@ -577,9 +564,9 @@ $("signup-form").addEventListener("submit", async e=>{
         body: JSON.stringify({ email, company: hp ? hp.value : "" }) });
       const d = await r.json();
       msg.textContent = d && d.ok !== false
-        ? "Check your inbox — click the confirm link and you're in. 📬"
-        : "Hmm, that didn't work — double-check the email?";
-    }catch(err){ msg.textContent = "Network hiccup — try again in a second."; }
+        ? "Check your inbox and click the confirm link. 📬"
+        : "Hmm, that didn't work. Double-check the email?";
+    }catch(err){ msg.textContent = "Network hiccup. Try again in a second."; }
   });
 })();
 
