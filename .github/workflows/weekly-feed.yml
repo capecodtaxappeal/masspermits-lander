@@ -10,7 +10,7 @@ name: MassPermits weekly feed
 # retrigger: 2026-12-14 send for the Monday 2026-12-14 delivery (schedule had not fired by 10:20 ET)
 on:
   schedule:
-    - cron: "0 12 * * 1"   # every Monday 12:00 UTC (~7-8am ET)
+    - cron: "0 13 * * 1"   # every Monday 13:00 UTC = 8am ET in winter (EST); 9am ET once daylight time starts in March
   workflow_dispatch: {}      # allows a manual "Run workflow" click too
   push:
     branches: [main]
