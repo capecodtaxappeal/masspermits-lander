@@ -110,7 +110,14 @@ const putsTo = (w, prefix) => w.ops.filter((o) => o.op === "put" && o.key.starts
     ["version \"1\" as a string", JSON.stringify({ version: "1", emails: [] }), /version is not 1/],
     ["emails not an array", JSON.stringify({ version: 1, emails: "a@example.com" }), /emails is not an array/],
     ["an entry that is an object", JSON.stringify({ version: 1, emails: [{ email: CONTROL }] }), /entry 0 is not a string/],
-    ["an entry with no @", JSON.stringify({ version: 1, emails: [CONTROL, "nobody-at-example"] }), /entry 1 is not an email address/],
+    ["an entry with no @", JSON.stringify({ version: 1, emails: [CONTROL, "nobody-at-example"] }), /entry 1 is not a bare email address/],
+    // Review 12-21: these used to pass the old includes("@") check, never
+    // matched a recipient, and so failed OPEN (the listed person was mailed).
+    ["an entry pasted as 'Name <addr>'", JSON.stringify({ version: 1, emails: [CONTROL, "A Person <nobody.x@example.com>"] }), /entry 1 is not a bare email address/],
+    ["an entry with mailto:", JSON.stringify({ version: 1, emails: [CONTROL, "mailto:nobody.x@example.com"] }), /entry 1 is not a bare email address/],
+    ["an entry with a trailing comma", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@example.com,"] }), /entry 1 is not a bare email address/],
+    ["an entry with a trailing dot", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@example.com."] }), /entry 1 is not a bare email address/],
+    ["an entry with no dotted domain", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@localhost"] }), /entry 1 is not a bare email address/],
   ];
   for (const [label, raw, re] of bad) {
     const init = raw === undefined ? {} : { "optout.json": raw };
@@ -200,7 +207,10 @@ function nurtureWorld(list = STOP_LIST, extra = {}) {
 
   // FAIL CLOSED: no list, or a list that cannot be read, sends nothing at all.
   for (const [label, list] of [["missing", null], ["not JSON", "{not json"], ["wrong version", { version: 2, emails: [] }],
-                               ["an entry that is not an address", { version: 1, emails: ["stop"] }]]) {
+                               ["an entry that is not an address", { version: 1, emails: ["stop"] }],
+                               ["an entry pasted as 'Name <addr>'", { version: 1, emails: [`A Person <${STOPPED}>`] }],
+                               ["an entry with mailto:", { version: 1, emails: [`mailto:${STOPPED}`] }],
+                               ["an entry with a trailing comma", { version: 1, emails: [`${STOPPED},`] }]]) {
     const wx = nurtureWorld(list);
     const x = await call(nu, "onRequest", wx, "/api/nurture");
     check(`nurture: optout.json ${label} -> 500, ok:false, ZERO Resend calls`,
@@ -237,7 +247,10 @@ function digestWorld(list = STOP_LIST) {
   check("digest: every reader listed -> ok, nothing sent, counted", all.status === 200 && all.to.length === 0 &&
     all.body.suppressed_optout === 2, all.text);
 
-  for (const [label, list] of [["missing", null], ["not JSON", "{not json"]]) {
+  for (const [label, list] of [["missing", null], ["not JSON", "{not json"],
+                               ["an entry pasted as 'Name <addr>'", { version: 1, emails: [`A Person <${STOPPED}>`] }],
+                               ["an entry with mailto:", { version: 1, emails: [`mailto:${STOPPED}`] }],
+                               ["an entry with a trailing comma", { version: 1, emails: [`${STOPPED},`] }]]) {
     const x = await call(nd, "onRequest", digestWorld(list), "/api/newsletter-send");
     check(`digest: optout.json ${label} -> 500, ok:false, ZERO Resend calls, error names the stop list`,
       x.status === 500 && x.body && x.body.ok === false && x.to.length === 0 && /optout\.json/.test(x.body.error),

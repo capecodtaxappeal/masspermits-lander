@@ -28,6 +28,11 @@ export const OPTOUT_KEY = "optout.json";
 
 export const normEmail = (s) => String(s == null ? "" : s).trim().toLowerCase();
 
+// local@domain.tld, lower-case (entries are normalized first), no spaces,
+// brackets, quotes, commas, semicolons or colons, a dotted domain ending in a
+// 2+ character label, and no leading, trailing or doubled dots.
+const EMAIL_SHAPE = /^(?!\.)(?!.*\.\.)[^\s@<>()\[\],;:"'\\]+(?<!\.)@(?!\.)[^\s@<>()\[\],;:"'\\]+\.[a-z0-9-]{2,}$/;
+
 // Returns a Set of normalized addresses. Throws an Error whose message starts
 // with "optout.json" and says what was wrong; it never contains an address.
 export async function readOptout(bucket) {
@@ -56,7 +61,11 @@ export async function readOptout(bucket) {
     if (typeof e !== "string") throw new Error("optout.json entry " + i + " is not a string");
     const v = normEmail(e);
     if (!v) return; // a blank line in a hand edit stops nobody and hides nobody
-    if (!v.includes("@")) throw new Error("optout.json entry " + i + " is not an email address");
+    // A BARE address only. Anything else ('Name <a@b.com>' pasted from Gmail,
+    // 'mailto:a@b.com', a trailing comma) would never equal a recipient, so the
+    // person it was meant to stop would still be mailed. Reject it here so the
+    // whole sender fails closed until the entry is fixed.
+    if (!EMAIL_SHAPE.test(v)) throw new Error("optout.json entry " + i + " is not a bare email address");
     out.add(v);
   });
   return out;
