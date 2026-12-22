@@ -28,10 +28,14 @@ export const OPTOUT_KEY = "optout.json";
 
 export const normEmail = (s) => String(s == null ? "" : s).trim().toLowerCase();
 
-// local@domain.tld, lower-case (entries are normalized first), no spaces,
-// brackets, quotes, commas, semicolons or colons, a dotted domain ending in a
-// 2+ character label, and no leading, trailing or doubled dots.
-const EMAIL_SHAPE = /^(?!\.)(?!.*\.\.)[^\s@<>()\[\],;:"'\\]+(?<!\.)@(?!\.)[^\s@<>()\[\],;:"'\\]+\.[a-z0-9-]{2,}$/;
+// An ALLOW list, not a ban list (review 12-21: a ban list let invisible
+// Unicode, a stray leading quote or asterisk, 'prospects/' prefixes and
+// lookalike letters through, and those never matched a recipient).
+// Local part: ASCII letters, digits and _ % + ' & = -, single dots between
+// them, starting with a letter or digit (so O'Brien is accepted). Domain:
+// dotted ASCII labels ending in a 2+ letter TLD or an xn-- punycode TLD.
+// Entries are lower-cased first. Anything else fails the whole list closed.
+const EMAIL_SHAPE = /^[a-z0-9](?:[a-z0-9_%+'&=-]|\.(?=[a-z0-9_%+'&=-]))*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
 // Returns a Set of normalized addresses. Throws an Error whose message starts
 // with "optout.json" and says what was wrong; it never contains an address.

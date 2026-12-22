@@ -118,7 +118,25 @@ const putsTo = (w, prefix) => w.ops.filter((o) => o.op === "put" && o.key.starts
     ["an entry with a trailing comma", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@example.com,"] }), /entry 1 is not a bare email address/],
     ["an entry with a trailing dot", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@example.com."] }), /entry 1 is not a bare email address/],
     ["an entry with no dotted domain", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@localhost"] }), /entry 1 is not a bare email address/],
+    // Re-review 12-21: the ban-list regex let these through (and they mailed the person).
+    ["an entry with a leading zero-width space", JSON.stringify({ version: 1, emails: [CONTROL, "\u200Bnobody.x@example.com"] }), /entry 1 is not a bare email address/],
+    ["an entry with a zero-width space after the @", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@\u200Bexample.com"] }), /entry 1 is not a bare email address/],
+    ["an entry with a leading asterisk", JSON.stringify({ version: 1, emails: [CONTROL, "*nobody.x@example.com"] }), /entry 1 is not a bare email address/],
+    ["an entry with a leading hyphen", JSON.stringify({ version: 1, emails: [CONTROL, "-nobody.x@example.com"] }), /entry 1 is not a bare email address/],
+    ["an entry with a leading smart quote", JSON.stringify({ version: 1, emails: [CONTROL, "\u201Cnobody.x@example.com"] }), /entry 1 is not a bare email address/],
+    ["an entry whose TLD ends in hyphens", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@example.com--replied"] }), /entry 1 is not a bare email address/],
+    ["an entry pasted with its R2 prefix", JSON.stringify({ version: 1, emails: [CONTROL, "prospects/nobody.x@example.com"] }), /entry 1 is not a bare email address/],
+    ["an entry with a Cyrillic lookalike letter", JSON.stringify({ version: 1, emails: [CONTROL, "nobody.x@ex\u0430mple.com"] }), /entry 1 is not a bare email address/],
   ];
+  {
+    // Real addresses must be ACCEPTED, or honoring one stop would stop all marketing mail.
+    const real = ["o'brien@example.com", "john.o'neil@example.com", "d'angelo.builders@example.com",
+      "first.last+tag@sub.example.co", "joe_smith@my-company.com", "a@b.co", "123@example.com", "x@example.xn--p1ai"];
+    let err = null, set = null;
+    try { set = await readOptout(fakeR2({ "optout.json": JSON.stringify({ version: 1, emails: real }) }).bucket); } catch (e) { err = e; }
+    check("helper: real addresses incl. apostrophes, plus tags and punycode TLDs are accepted",
+      !err && set && real.every((a) => set.has(a)), err && err.message);
+  }
   for (const [label, raw, re] of bad) {
     const init = raw === undefined ? {} : { "optout.json": raw };
     let err = null;
