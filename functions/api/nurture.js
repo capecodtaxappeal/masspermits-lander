@@ -15,9 +15,14 @@
 //     public repo are world-readable)
 
 import { verifyGitHubOIDC } from "./_github-oidc.js";
+import { readOptout, isOptedOut } from "./_optout.js";
 
 const DAY = 86400_000;
 const MAX_SENDS_PER_RUN = 20;
+// R2 writes that move a stop-listed prospect out of the drip, per run. A
+// listed prospect is skipped before any send whether or not its write fits in
+// this budget, so the cap only delays the bookkeeping, never the suppression.
+const MAX_STOPS_PER_RUN = 20;
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -62,6 +67,20 @@ export async function onRequest(context) {
     return json({ ok: false, error: "subscribers.json unreadable (" + String((e && e.message) || e).slice(0, 80) + "): nurture aborted rather than risk mailing a paying customer" }, 500);
   }
 
+  // ---- THE STOP LIST (optout.json, see _optout.js) ----------------------
+  // Both follow-ups end with: Reply "stop" to opt out. Those replies go on
+  // optout.json, and it is checked before every send. FAILS CLOSED like the
+  // payer read above: no readable stop list, no follow-ups at all this run.
+  let optout;
+  try {
+    optout = await readOptout(env.BUNDLES);
+  } catch (e) {
+    const why = String((e && e.message) || e).slice(0, 80);
+    console.error("nurture: " + why + "; sent nothing");
+    return json({ ok: false, error: why + ": nurture aborted rather than risk mailing someone who asked us to stop" }, 500);
+  }
+
+  let stoppedNow = 0, suppressedOptout = 0;
   for (const obj of listing.objects) {
     if (sent2 + sent3 >= MAX_SENDS_PER_RUN) break;
     try {
@@ -69,11 +88,24 @@ export async function onRequest(context) {
       const stage = m.stage || "";
       if (stage !== "1" && stage !== "2") continue;
       const email = decodeURIComponent(obj.key.slice("prospects/".length));
-      if (payers.has(String(email).trim().toLowerCase())) { suppressed++; continue; }
       const p = { email, trade: m.trade || "", ts: m.ts || "", last: m.last || m.ts || "" };
+      const nowIso = new Date(now).toISOString();
+      if (isOptedOut(optout, email)) {
+        // Asked us to stop: no send, and out of the drip for good, so no
+        // later run (or a later edit to this file) can pick them up again.
+        suppressedOptout++;
+        if (stoppedNow < MAX_STOPS_PER_RUN) {
+          stoppedNow++;
+          await env.BUNDLES.put(obj.key, JSON.stringify({ ...p, stage: "stopped", stopped: nowIso }), {
+            httpMetadata: { contentType: "application/json" },
+            customMetadata: { stage: "stopped", ts: p.ts, trade: p.trade, last: p.last, stopped: nowIso },
+          });
+        }
+        continue;
+      }
+      if (payers.has(String(email).trim().toLowerCase())) { suppressed++; continue; }
       const age = now - Date.parse(p.ts || 0);
       const sinceLast = now - Date.parse(p.last || 0);
-      const nowIso = new Date(now).toISOString();
 
       if (stage === "1" && age >= 3 * DAY) {
         await send(env, email, "3 ways contractors turn permits into jobs", email2(p));
@@ -96,7 +128,8 @@ export async function onRequest(context) {
   }
   return json({ ok: true, prospects: listing.objects.length,
                 sent_followup1: sent2, sent_followup2: sent3,
-                suppressed_paying: suppressed, errors });
+                suppressed_paying: suppressed, suppressed_optout: suppressedOptout,
+                stopped: stoppedNow, errors });
 }
 
 function email2(p) {

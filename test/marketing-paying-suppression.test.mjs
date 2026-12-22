@@ -100,10 +100,15 @@ const run = async (mod, r2) => {
   return { status: res.status, body: await res.json() };
 };
 
+// An empty stop list (optout.json). Both senders fail closed without one;
+// functions/api/optout.test.mjs covers the stop list itself.
+const EMPTY_STOP_LIST = { version: 1, updated: "2026-12-21T00:00:00Z", emails: [] };
+
 // roster null means subscribers.json is absent.
 function digestWorld(roster = ROSTER) {
   const r2 = makeR2();
   r2.set("refresh-status.json", { ok: true, ran_at: new Date().toISOString() });
+  r2.set("optout.json", EMPTY_STOP_LIST);   // both senders fail closed without one
   if (roster !== null) r2.set("subscribers.json", roster);
   for (const e of EVERYONE) r2.set("newsletter/" + encodeURIComponent(e), "{}", { c: "1", tok: "tok" + e.length });
   return r2;
@@ -111,6 +116,7 @@ function digestWorld(roster = ROSTER) {
 
 function nurtureWorld(roster = ROSTER) {
   const r2 = makeR2();
+  r2.set("optout.json", EMPTY_STOP_LIST);
   if (roster !== null) r2.set("subscribers.json", roster);
   const tenDaysAgo = new Date(Date.now() - 10 * 86400_000).toISOString();
   for (const e of EVERYONE) {

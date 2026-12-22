@@ -4,8 +4,11 @@
 //   node functions/api/rehearsal_c16.test.mjs
 //
 // TEST METHOD: each shipped file is copied byte for byte into a temp dir with
-// a {"type":"module"} package.json; ONLY _github-oidc.js is replaced, by a stub
-// that says ok. The fake R2 holds a synthetic payer (active in
+// a {"type":"module"} package.json, next to a byte-for-byte copy of the stop
+// list helper (_optout.js) it imports; ONLY _github-oidc.js is replaced, by a
+// stub that says ok. The fake R2 also holds an EMPTY stop list (optout.json),
+// because both senders fail closed without one; functions/api/optout.test.mjs
+// covers the stop list itself. The fake R2 holds a synthetic payer (active in
 // subscribers.json) who is ALSO a confirmed newsletter reader and a due
 // nurture prospect, plus one non-payer control who must be mailed (so the test
 // is not vacuous). Every fetch goes to the throwing stub; the Resend URL and
@@ -37,6 +40,7 @@ async function load(file, mutate) {
   const out = mutate ? mutate(src) : src;
   if (mutate && out === src) throw new Error("mutation did not apply to " + file);
   writeFileSync(join(dir, file), out);
+  writeFileSync(join(dir, "_optout.js"), readFileSync(join(API_DIR, "_optout.js"), "utf8"));
   writeFileSync(join(dir, "_github-oidc.js"), "export async function verifyGitHubOIDC() { return { ok: true, payload: {} }; }\n");
   const mod = await import(pathToFileURL(join(dir, file)).href + "?v=" + randomUUID());
   return { mod, identical: out === src };
@@ -49,6 +53,7 @@ const iso = (ms) => new Date(ms).toISOString();
 function world(subs) {
   const init = {
     "refresh-status.json": { ok: true, ran_at: iso(now - 3600_000) },
+    "optout.json": { version: 1, updated: iso(now - 3600_000), emails: [] },
     [`newsletter/${encodeURIComponent(PAYER)}`]: { __r2: { customMetadata: { c: "1", tok: "t1", town: "" } }, value: "" },
     [`newsletter/${encodeURIComponent(CONTROL)}`]: { __r2: { customMetadata: { c: "1", tok: "t2", town: "" } }, value: "" },
     [`prospects/${encodeURIComponent(PAYER)}`]: { __r2: { customMetadata: { stage: "1", ts: iso(now - 4 * 86400_000), trade: "Roofing" } }, value: "{}" },

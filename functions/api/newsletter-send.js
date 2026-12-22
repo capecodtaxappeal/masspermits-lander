@@ -10,6 +10,7 @@
 // is >8 days stale — a digest of old data is worse than no digest.
 
 import { verifyGitHubOIDC } from "./_github-oidc.js";
+import { readOptout, isOptedOut } from "./_optout.js";
 
 const MAX_PER_RUN = 300;
 
@@ -75,13 +76,29 @@ export async function onRequest(context) {
       return json({ ok: false, error: "subscribers.json unreadable (" + String(e && e.message || e).slice(0, 80) + "): digest aborted rather than risk mailing a paying customer" }, 500);
     }
 
+    // ---- THE STOP LIST (optout.json, see _optout.js) --------------------
+    // Someone who replied "stop" to any of our automatic mail gets none of it,
+    // this digest included, even if their newsletter row still says confirmed.
+    // FAILS CLOSED like the payer read above: no readable stop list, no send.
+    let optout;
+    try {
+      optout = await readOptout(env.BUNDLES);
+    } catch (e) {
+      const why = String(e && e.message || e).slice(0, 80);
+      console.error("newsletter-send: " + why + "; sent nothing");
+      return json({ ok: false, error: why + ": digest aborted rather than risk mailing someone who asked us to stop" }, 500);
+    }
+
     const before = readers.length;
     const kept = readers.filter(r => !payers.has(String(r.email).trim().toLowerCase()));
     const suppressed = before - kept.length;
+    const unstopped = kept.filter(r => !isOptedOut(optout, r.email));
+    const suppressedOptout = kept.length - unstopped.length;
     readers.length = 0;
-    readers.push(...kept);
+    readers.push(...unstopped);
     if (!readers.length) {
-      return json({ ok: true, note: "every confirmed reader is a paying subscriber, so there is nothing to send", suppressed });
+      return json({ ok: true, note: "every confirmed reader is a paying subscriber or on the stop list, so there is nothing to send",
+        suppressed, suppressed_optout: suppressedOptout });
     }
 
     // digest content from our own public feed
@@ -127,7 +144,7 @@ export async function onRequest(context) {
       }
     }
     return json({ ok: true, readers: readers.length, sent: sent.length,
-      suppressed_paying: suppressed,
+      suppressed_paying: suppressed, suppressed_optout: suppressedOptout,
       failed: sent.filter(s => !s.ok).length });
   } catch (e) {
     return json({ ok: false, error: String(e && e.message || e) }, 500);

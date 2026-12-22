@@ -37,6 +37,7 @@
 import { verifyGitHubOIDC } from "./_github-oidc.js";
 import { readLifecycle, rowForToken } from "./_lifecycle.js";
 import { KEY_SENT, REPLY_TO, runLifecycle } from "./_lifecycle_mail.js";
+import { readOptout, isOptedOut } from "./_optout.js";
 
 // Small on purpose. At three active subscribers this never binds; at three
 // hundred it keeps one run well inside the Workers subrequest budget and lets
@@ -81,6 +82,31 @@ export async function onRequest(context) {
     return json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }, 500);
   }
 
+  // THE STOP LIST (optout.json, see _optout.js), for the WIN-BACK only. The
+  // welcome, trade-fit and rescue messages are service mail to people paying
+  // for the feed right now, and a marketing stop list must never cut a
+  // customer off from their own subscription, so those are untouched. The
+  // win-back goes to a FORMER customer and is marketing: a cancelled row whose
+  // address is on the stop list is withheld from the run entirely. FAILS
+  // CLOSED for that part: if the stop list cannot be read, every cancelled
+  // row is withheld (no win-back at all this run) and the service mail still
+  // runs. optout_ok in the response says which happened.
+  let optout = null, optoutError = null;
+  try { optout = await readOptout(env.BUNDLES); }
+  catch (e) {
+    optoutError = String((e && e.message) || e).slice(0, 80);
+    console.error("lifecycle-send: " + optoutError + "; every win-back withheld this run");
+  }
+  // A subscribers.json that is not an array is passed through untouched, so it
+  // still fails inside runLifecycle exactly as it did before this filter.
+  const winbackBlocked = (s) => !!s && s.active === false && (!optout || isOptedOut(optout, s.email));
+  const rawSubs = input.subs;
+  let suppressedOptout = 0;
+  if (Array.isArray(rawSubs)) {
+    input.subs = rawSubs.filter((s) => !winbackBlocked(s));
+    suppressedOptout = rawSubs.length - input.subs.length;
+  }
+
   // The ledger is held in memory across the loop and written after each send,
   // so a mid-run crash loses at most the message just sent, never the batch.
   const ledger = input.sent;
@@ -102,7 +128,10 @@ export async function onRequest(context) {
 
   // COUNTS ONLY. `out.previews` holds the rendered emails and every one of them
   // carries a private download link, so it is dropped here and never serialised.
-  return json({ ok: true, backfill, only: only || null, ...out.counts });
+  return json({ ok: true, backfill, only: only || null, ...out.counts,
+                ...(Array.isArray(rawSubs) ? { subscribers: rawSubs.length } : {}),
+                suppressed_optout: suppressedOptout,
+                optout_ok: !optoutError, ...(optoutError ? { optout_error: optoutError } : {}) });
 }
 
 // One Resend call. reply_to is set, which nothing else in this repo does: every

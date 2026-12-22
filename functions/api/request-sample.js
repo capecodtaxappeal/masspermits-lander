@@ -12,6 +12,15 @@
 //   - per-IP in-isolate rate limit + a hard DAILY cap on new enrollments
 //     (legit volume is a handful/day; a bomber can't generate a bounce storm
 //     that would burn the Resend domain the paying customers depend on)
+//
+// The stop list (optout.json, see _optout.js): the sample itself is mail the
+// person just asked for, so it still goes. But an address on the stop list is
+// stored at stage "stopped", never "1", so the follow-up drip never starts.
+// The drip sender re-checks the stop list before every send and fails closed,
+// so if the list cannot be read here the prospect is enrolled as usual and
+// the drip is still the gate.
+
+import { readOptout, isOptedOut } from "./_optout.js";
 
 const TRADES = new Set(["Solar","Roofing","HVAC","Electrical","Plumbing","Gas",
   "Kitchen/Bath","Windows/Doors/Siding","Pool/Spa","Deck/Porch","Addition",
@@ -43,6 +52,7 @@ export async function onRequestPost(context) {
   if (n > IP_CAP) return json({ ok: true });
 
   const key = "prospects/" + encodeURIComponent(email);
+  let stopped = false;
   try {
     if (await env.BUNDLES.head(key)) return json({ ok: true }); // already enrolled — never re-email
 
@@ -54,12 +64,21 @@ export async function onRequestPost(context) {
     if (used >= DAILY_CAP) return json({ ok: true });
     await env.BUNDLES.put(capKey, String(used + 1));
 
+    // On the stop list: enroll at "stopped" so no follow-up ever goes out.
+    try {
+      stopped = isOptedOut(await readOptout(env.BUNDLES), email);
+    } catch (e) {
+      console.error("request-sample: " + String((e && e.message) || e).slice(0, 80) +
+        "; enrolled at stage 1, the drip re-checks the stop list before every send");
+    }
+    const stage = stopped ? "stopped" : "1";
+
     const ts = new Date().toISOString();
-    await env.BUNDLES.put(key, JSON.stringify({ email, trade, area, ts, stage: 1 }), {
+    await env.BUNDLES.put(key, JSON.stringify({ email, trade, area, ts, stage: stopped ? "stopped" : 1 }), {
       httpMetadata: { contentType: "application/json" },
       // stage/ts/trade mirrored into metadata so /api/nurture can scan the whole
       // list WITHOUT a body-read per prospect (Workers subrequest budget)
-      customMetadata: { stage: "1", ts, trade },
+      customMetadata: { stage, ts, trade },
     });
   } catch (e) {
     return json({ ok: false, error: "store failed" }, 500);
@@ -69,18 +88,22 @@ export async function onRequestPost(context) {
   // Notify the owner in the BUSINESS inbox (mirrors agent-sample.js). Contractor
   // sample requests used to only reach the owner's personal Gmail via Web3Forms,
   // so they were invisible in the masspermits inbox — this closes that blind spot.
-  try { await notifyOwner(env, email, trade, area); } catch (e) { /* non-fatal */ }
+  try { await notifyOwner(env, email, trade, area, stopped); } catch (e) { /* non-fatal */ }
   return json({ ok: true });
 }
 
 const OWNER_EMAIL = "patrick@masspermits.com";
-async function notifyOwner(env, email, trade, area) {
+async function notifyOwner(env, email, trade, area, stopped = false) {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const where = stopped
+    ? `They already got the masked sample. They are on the stop list, so they are NOT in the
+      nurture drip. Reply from your inbox only if they wrote to you.`
+    : `They already got the masked sample + are in the nurture drip. Reply from your
+      inbox if you want to follow up personally.`;
   await send(env, OWNER_EMAIL, `Free-sample request: ${trade || "Building"} / ${area || "all"}`,
     wrap(`<p><b>${esc(email)}</b> requested a free sample on masspermits.com.</p>
       <p>Trade: <b>${esc(trade || "(none)")}</b> &nbsp; Area: <b>${esc(area || "(none)")}</b></p>
-      <p>They already got the masked sample + are in the nurture drip. Reply from your
-      inbox if you want to follow up personally.</p>`));
+      <p>${where}</p>`));
 }
 
 async function sendSample(env, to, trade) {
