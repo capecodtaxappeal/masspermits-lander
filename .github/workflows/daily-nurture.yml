@@ -4,14 +4,18 @@ name: MassPermits nurture follow-ups
 # sample (day-3 how-to email, day-7 pricing email). Requested mail only — this
 # system never sends cold outreach. Auth: GitHub OIDC, no secrets in repo.
 
+# PAUSED 2026-12-22 on the owner's instruction, until a new version of both
+# emails is approved. The daily timer and the run-on-edit trigger are removed,
+# so nothing sends by itself. The free sample itself still goes out as normal.
+#
+# TO TURN IT BACK ON: put this back under "on:", after the new copy is approved
+# and nobody old is waiting in the queue (every overdue person is mailed on the
+# first run, up to 20 a day):
+#   schedule:
+#     - cron: "0 14 * * *"   # daily 14:00 UTC
+# Do not bring back the push trigger: with it, editing this file sends mail.
 on:
-  schedule:
-    - cron: "0 14 * * *"   # daily 14:00 UTC (~9-10am ET)
   workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/daily-nurture.yml"   # first push = live smoke test
 
 permissions:
   id-token: write
