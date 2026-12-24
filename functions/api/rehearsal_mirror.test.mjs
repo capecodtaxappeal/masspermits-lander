@@ -96,8 +96,9 @@ function compare(bodies, coverage, dates) {
   }
   check("the token-less subscriber's email has no download button",
     !renderWeekly({ name: "", token: "", coverage: null, date: "2026-10-05" }).html.includes("my-leads"));
-  check("the coverage render carries the monthly-sources sentence",
-    renderWeekly({ name: "", token: "", coverage: COVERAGE, date: "2026-10-05" }).html.includes("Springfield, Lowell"));
+  check("the coverage render carries the one plain town-count line",
+    renderWeekly({ name: "", token: "", coverage: COVERAGE, date: "2026-10-05" }).html.includes(
+      "<p>This week's file covers 39 Massachusetts towns. Some towns report once a month or less, so their jobs arrive in batches.</p>"));
 }
 
 // 2. mutation proof: one character of the html changed in the temp COPY

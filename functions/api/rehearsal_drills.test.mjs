@@ -220,15 +220,18 @@ const C5_TWIN = ["PASS", "WARN"];
     !!code(old, "C5.vendor_words") && code(old, "C5.vendor_words").result === "NO-GO";
   check("I-22: the old copy is NO-GO C5.stale_date (11 August given as current) and C5.vendor_words", ok,
     JSON.stringify(old.map((r) => [r.result, r.code, r.detail_private])));
-  // Today's shipped copy at 2026-10-04 (reduced coverage disclosed): "On 1 August a large group
-  // of towns dropped out of our coverage" dates a past event, so it is WARN C5.dated_history,
-  // never NO-GO C5.stale_date (the false alarm this lint used to raise every weekend).
+  // Since 2026-12-24 the shipped copy carries one plain town-count line and no dates, so it
+  // raises neither C5.stale_date nor C5.dated_history. A past-dated sentence ("On 1 August a
+  // large group of towns dropped out") stays WARN C5.dated_history, never NO-GO.
   const st = K.status(SUN.refreshAt, { coverage: { live_sources: 39, expected_sources: 140, disclose: true,
     monthly_sources: ["Chatham, MA"] } });
   const f = await fx({ ...SUN, worldOpts: { status: st } });
-  const today = !f.has("C5.stale_date") && !f.has("C5.vendor_words") && f.has("C5.dated_history") && f.worst("C5") === "WARN";
-  check("I-22 twin: today's shipped coverage copy is WARN C5.dated_history, not NO-GO", today, JSON.stringify(f.rec.findings));
-  row("I-22", "C5", "NO-GO C5.stale_date + C5.vendor_words on the old copy; today's copy WARN C5.dated_history",
+  const PAST = "<p>On 1 August a large group of towns dropped out of our coverage.</p>";
+  const past = c5((o) => { const m = renderWeekly(o); return { ...m, html: m.html.replace("<p>Hi", PAST + "<p>Hi") }; });
+  const today = !f.has("C5.stale_date") && !f.has("C5.vendor_words") && !f.has("C5.dated_history") && f.worst("C5") === "WARN" &&
+    !!code(past, "C5.dated_history") && code(past, "C5.dated_history").result === "WARN" && !code(past, "C5.stale_date");
+  check("I-22 twin: today's shipped coverage copy has no dated line; a past-dated one is WARN C5.dated_history, not NO-GO", today, JSON.stringify(f.rec.findings));
+  row("I-22", "C5", "NO-GO C5.stale_date + C5.vendor_words on the old copy; a past-dated line WARN C5.dated_history",
     ok && today ? "Y" : "N", "old copy rendered through the pure check");
 }
 { // I-23 no text/plain -> C5 WARN (the DMARC half is C22: rehearsal_r3b.test.mjs)

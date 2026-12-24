@@ -42,7 +42,7 @@ function checkNote(html, where) {
   assert.ok(html.includes("Every row shows its date."), where);
 }
 
-test("D26 weekly email: the reduced-coverage box is true for quarterly and late towns", async () => {
+test("D26 weekly email: one plain line with the real town count, no box, no subject warning", async () => {
   const sent = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -61,8 +61,37 @@ test("D26 weekly email: the reduced-coverage box is true for quarterly and late 
   }
   assert.equal(sent.length, 1);
   const html = sent[0].html;
-  checkNote(html, "weekly email");
-  assert.ok(html.includes("Every row in the attached file is a real permit."));
+  // 2026-12-24: the weekly email carries one plain line instead of the box.
+  assert.equal(sent[0].subject, "Your weekly MassPermits leads");
+  for (const re of [...FALSE_CLAIMS, /reduced coverage/i, /of 140/i, /1 August/i, /worth your subscription/i]) {
+    assert.ok(!re.test(html + sent[0].subject), "weekly email still says " + re);
+  }
+  assert.equal(html.split("This week's file covers 77 Massachusetts towns. " +
+    "Some towns report once a month or less, so their jobs arrive in batches.").length, 2);
+});
+
+test("weekly email: no town count, no line; the subject never changes", async () => {
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url) !== "https://api.resend.com/emails") throw new Error("test fetch refused: " + url);
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ id: "test" }), { status: 200 });
+  };
+  try {
+    const ws = await load("functions/api/weekly-send.js");
+    const env = { RESEND_API_KEY: "test", FROM_EMAIL: "MassPermits <leads@example.com>" };
+    for (const cov of [null, { note: "reduced coverage" }, { live_sources: null }, { live_sources: "many" }, { live_sources: 0 }]) {
+      await ws.sendEmail(env, "casey@example.com", "", "UEsDBA==", "", cov);
+    }
+    await ws.sendEmail(env, "casey@example.com", "", "UEsDBA==", "", { live_sources: 81, monthly_sources: [] });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(sent.length, 6);
+  for (const m of sent.slice(0, 5)) assert.ok(!/Massachusetts towns|undefined|NaN|null/.test(m.html), m.html);
+  assert.ok(sent[5].html.includes("<p>This week's file covers 81 Massachusetts towns.</p>"));
+  for (const m of sent) assert.equal(m.subject, "Your weekly MassPermits leads");
 });
 
 test("D26 /leads portal: the mirrored note says the same, and never 'real and current'", async () => {
