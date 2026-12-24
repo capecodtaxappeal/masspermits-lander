@@ -35,13 +35,6 @@ const COVERAGE = { live_sources: 55, towns_in_file: 77, expected_sources: 140, d
 const FALSE_CLAIMS = [/early each month/i, /a batch early/i, /real and current/i, /\bcurrent\b/i,
   /<b>monthly<\/b>/i, /publish their permits <b>monthly<\/b>/i];
 
-function checkNote(html, where) {
-  for (const re of FALSE_CLAIMS) assert.ok(!re.test(html), where + " still says " + re);
-  assert.ok(html.includes("Needham, Lowell, Waltham publish their permits <b>monthly or less often</b>"), where);
-  assert.ok(html.includes("so their new rows arrive in batches when each town publishes, not every week."), where);
-  assert.ok(html.includes("Every row shows its date."), where);
-}
-
 test("D26 weekly email: one plain line with the real town count, no box, no subject warning", async () => {
   const sent = [];
   const realFetch = globalThis.fetch;
@@ -94,7 +87,7 @@ test("weekly email: no town count, no line; the subject never changes", async ()
   for (const m of sent) assert.equal(m.subject, "Your weekly MassPermits leads");
 });
 
-test("D26 /leads portal: the mirrored note says the same, and never 'real and current'", async () => {
+test("D26 /leads portal: the same plain town line as the email, no box", async () => {
   // HTMLRewriter is a Workers global. This stand-in runs each element handler
   // once against a recorder, which is enough to capture the injected banner.
   const captured = [];
@@ -109,21 +102,42 @@ test("D26 /leads portal: the mirrored note says the same, and never 'real and cu
       return res;
     }
   };
-  const now = Date.now();
-  const status = { ran_at: new Date(now - 3600_000).toISOString(), ok: true, coverage: COVERAGE };
-  const env = { BUNDLES: {
-    head: async (k) => (k === "latest-weekly.html" || k === "latest-weekly.zip" ? { uploaded: new Date(now - 3600_000) } : null),
-    get: async (k) => (k === "refresh-status.json" ? { text: async () => JSON.stringify(status) }
-      : k === "latest-weekly.html" ? { body: "<html><body></body></html>" } : null),
-    put: async () => null,
-  } };
+  const now = Date.now(), SIZE = 4321;
   const ld = await load("functions/leads.js");
-  const req = new Request("https://masspermits.com/leads", { method: "GET" });
-  const res = await ld.renderPortal({ request: req, env, waitUntil() {} }, "a".repeat(32), { email: "casey@example.com" });
-  assert.equal(res.status, 200);
-  const banner = captured.join("");
-  checkNote(banner, "/leads");
-  assert.ok(banner.includes("Every row on this page is a real permit."));
+  const show = async (status, size = SIZE) => {
+    captured.length = 0;
+    const env = { BUNDLES: {
+      head: async (k) => (k === "latest-weekly.html" || k === "latest-weekly.zip" ? { uploaded: new Date(now - 3600_000), size } : null),
+      get: async (k) => (k === "refresh-status.json" ? { text: async () => JSON.stringify(status) }
+        : k === "latest-weekly.html" ? { body: "<html><body></body></html>" } : null),
+      put: async () => null,
+    } };
+    const req = new Request("https://masspermits.com/leads", { method: "GET" });
+    const res = await ld.renderPortal({ request: req, env, waitUntil() {} }, "a".repeat(32), { email: "casey@example.com" });
+    assert.equal(res.status, 200);
+    return captured.join("");
+  };
+  const { towns_in_file, ...asStored } = COVERAGE;      // the real status file has no such field
+  const base = { ran_at: new Date(now - 3600_000).toISOString(), ok: true, coverage: asStored,
+    bundle: { weekly: { distinct_sources: towns_in_file, bytes: SIZE } } };
+  const banner = await show(base);
+  for (const re of [...FALSE_CLAIMS, /reduced coverage/i, /of 140/i, /1 August/i, /worth your subscription/i]) {
+    assert.ok(!re.test(banner), "/leads still says " + re);
+  }
+  assert.ok(banner.includes("This week's file covers 77 Massachusetts towns. Some towns report once a month or less, so their jobs arrive in batches."), banner);
+  assert.ok(!banner.includes("55"), "never live_sources");
+  assert.ok(banner.includes("mp-note mp-grey") && banner.includes("Data refreshed"), "a town count is not a warning");
+  assert.ok(!/reduced feed|real permit|<b>monthly/i.test(banner));
+  // No count, a count for another zip, or odd values: no line, and the page still opens.
+  for (const bundle of [undefined, {}, { weekly: { bytes: SIZE } }, { weekly: { distinct_sources: 77, bytes: SIZE + 1 } },
+    { weekly: { distinct_sources: "many", bytes: SIZE } }, { weekly: { distinct_sources: 0, bytes: SIZE } }]) {
+    const b = await show({ ...base, bundle });
+    assert.ok(!b.includes("Massachusetts towns") && !/undefined|NaN|null/.test(b), JSON.stringify(bundle));
+  }
+  assert.ok((await show({ ...base, coverage: { ...asStored, monthly_sources: [] } })).includes("covers 77 Massachusetts towns.</p>"));
+  // A real problem still turns it amber, and the town line stays plain.
+  const drift = await show({ ...base, ran_at: undefined });
+  assert.ok(drift.includes("mp-note mp-amber") && drift.includes("covers 77 Massachusetts towns"));
 });
 
 test("D27 no customer name or handle in any shipped function file, comments included", () => {

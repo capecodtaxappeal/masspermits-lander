@@ -48,6 +48,8 @@
 // every live subscriber token becomes world-readable at /api/traffic. The log
 // below is built in R2 instead, deliberately.
 
+import { townsInFile } from "./api/_presend.js";
+
 const COOKIE = "mp_sess";
 const COOKIE_MAX_AGE = 1209600; // 14 days — a shared shop iPad is a real device
 const TOKEN_RE = /^[0-9a-f]{32}$/; // 32-char hex UUID, dashes stripped
@@ -204,31 +206,18 @@ async function renderPortal(context, token, sub) {
       minutesApart(tHtml, tZip) + " apart, so they did not come from the same run. " +
       "<b>The download is authoritative</b>. Use the button in your email.</p>");
   }
+  // One plain line on how many towns are in this week's file, the same words as the
+  // Monday email (weekly-send.js, decided by Patrick 2026-12-24). It is not a warning,
+  // so it never turns the banner amber. The count is the zip's own, taken when it was
+  // built. No number, no line: a count we cannot read is never guessed.
   const cov = status && status.coverage ? status.coverage : null;
-  if ((cov && cov.disclose) || (status && status.degraded)) {
-    // MIRRORED from weekly-send.js sendEmail()'s amber box. That box is the
-    // ONLY place in the system where the shortfall is disclosed —
-    // _build_html() takes no coverage argument — so a portal without it does
-    // not just lose a feature, it deletes the disclosure. Honesty regression,
-    // not a UX one. The refund offer is carried across verbatim in substance.
-    notes.push(
-      "<p><b>Reduced coverage: please read.</b> This file covers <b>" +
-      esc(num(cov && cov.live_sources, "fewer")) + " of " +
-      esc(num(cov && cov.expected_sources, "our usual")) +
-      "</b> town sources. On 1 August our largest upstream provider closed public " +
-      "access to its permit records. We are rebuilding town by town from municipal sources.</p>" +
+  const towns = (cov && cov.disclose) || (status && status.degraded)
+    ? Number(townsInFile(status, hZip && hZip.size)) : 0;
+  const townLine = Number.isInteger(towns) && towns > 1
+    ? "<p>This week's file covers " + towns + " Massachusetts towns." +
       (cov && Array.isArray(cov.monthly_sources) && cov.monthly_sources.length
-        ? "<p>Note: " + esc(cov.monthly_sources.map((m) => String(m).replace(", MA", "")).join(", ")) +
-          " publish their permits <b>monthly or less often</b>, so their new rows arrive in " +
-          "batches when each town publishes, not every week. Every row shows its date.</p>"
-        : "") +
-      // Disclosure stays, unprompted refund offer goes. See the matching change
-      // in weekly-send.js: this box rendered on every page load while coverage
-      // disclosure was on, so it offered every subscriber their money back
-      // without anyone deciding to. Standing rule from 2026-09-15.
-      "<p>Every row on this page is a real permit. If a reduced feed is not worth your " +
-      "subscription in the meantime, reply to your last email and tell me.</p>");
-  }
+        ? " Some towns report once a month or less, so their jobs arrive in batches." : "") + "</p>"
+    : "";
 
   // ---- GREY (§2.5, otherwise) ----
   const refreshed = Number.isFinite(tRan) ? iso(tRan) : (Number.isFinite(tHtml) ? iso(tHtml) : "");
@@ -238,7 +227,7 @@ async function renderPortal(context, token, sub) {
 
   const banner =
     "<div class=\"mp-note " + (notes.length ? "mp-amber" : "mp-grey") + "\">" +
-    (notes.length ? notes.join("") : grey) + "</div>";
+    (notes.length ? notes.join("") : grey) + townLine + "</div>";
 
   // Watermark (§2.5.2). Local part only: enough for us to attribute a forwarded
   // screenshot to one subscriber, not enough to dox them into a WhatsApp group.
@@ -564,10 +553,6 @@ function iso(ms) { return new Date(ms).toISOString().slice(0, 10); }
 function minutesApart(a, b) {
   const m = Math.round(Math.abs(a - b) / 60000);
   return m >= 120 ? Math.round(m / 60) + " hours" : m + " minutes";
-}
-
-function num(v, fallback) {
-  return (typeof v === "number" && Number.isFinite(v)) ? String(v) : fallback;
 }
 
 function esc(s) {
