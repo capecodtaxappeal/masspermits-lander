@@ -192,6 +192,13 @@ for (const [n, line] of Object.entries({ "null": null, "{}": {}, "true": true, "
   const only = (await run(both(one))).mails[2].html;
   check("only one part has jobs: its heading still shows and the other is named", only.includes(">Western MA</p>") && only.includes("Nothing fits this list this week from Cape Cod and Islands."));
   check("the rest of the permits without words are counted, not hidden", tina.html.includes("So are 4 more new building permits in Eastport that do not say what the work is."));
+  const words = async (no_words, line) => (await run(both({ ...POOL, no_words, jobs: JOBS.map((j) => ({ ...j, fit: { ...j.fit, windows: 2 } })) },
+    { ...SET, customers: { "tina.tile@example.com": { ...TILE, towns: ["Eastport", "Northport", "Southport", "Westport"], ...line } } }))).mails[0].html;
+  check("three towns without words are named", (await words({ Eastport: 4, Northport: 1, Westport: 2, Farport: 9 })).includes("So are 7 more new building permits in Eastport, Northport and Westport that do not say what the work is."));
+  check("more than three are counted, not listed", (await words({ Eastport: 4, Northport: 1, Southport: 1, Westport: 2, Farport: 9 })).includes("So are 8 more new building permits in 4 of your towns that do not say what the work is."));
+  const swaps = "Window and door swaps on their own are left out.", win = await words({}, { trade: "windows" });
+  check("a windows customer is told that swaps are left out, above the jobs", at(win, swaps) > 0 && at(win, swaps) < at(win, "1 Test Rd"));
+  check("nobody else is told that", ![tina, dan, fresh, own].some((m) => m.html.includes("swaps")));
   const again = await run({ ...good, "feed-send-log.json": r.log });
   check("a second trigger the same week still mails nobody", again.mails.length === 0 && again.body.already_delivered === 4);
   const plain = await run(good, { coverage: null });

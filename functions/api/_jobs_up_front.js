@@ -38,6 +38,8 @@ export const TRADES = {
   tile: { name: "Tile and stone", rule: "First: kitchens and baths, tile work. Then: new homes and buildings, additions and ADUs, basements and attics, full remodels. Last: other permits at new homes." },
   windows: { name: "Windows, doors and millwork", rule: "First: new homes and buildings, additions and ADUs. Then: window and door jobs, full remodels." },
 };
+// What jobs_up_front.py leaves out for these two trades, said above the jobs. The same test checks it.
+const LEFT_OUT = { insulation: " Permits that already list insulation are left out.", windows: " Window and door swaps on their own are left out." };
 const SHORT = "The work that fits your trade most comes first, then the newest.", NEWEST = "Newest first in each group.";
 
 const NUMBER = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
@@ -130,7 +132,7 @@ export function blockHtml(pool, line) {
     if (n < MIN) return "";                                  // too thin to be worth his time
     groups = [["In your towns", own], ["Nearby, within about " + NEAR_MILES + " miles", near]].filter((g) => g[1].length);
     title = `${NUMBER[n]} new jobs for you`;
-    say.push(`${t.name}, ${line.area}. ${dates} ${SHORT}${line.trade === "insulation" ? " Permits that already list insulation are left out." : ""}`);
+    say.push(`${t.name}, ${line.area}. ${dates} ${SHORT}${LEFT_OUT[line.trade] || ""}`);
     const where = [...new Set(own.map((j) => j.town))];
     if (!near.length && where.length === 1) say.push(`${n === MAX ? "All ten are" : "They are all"} in ${where[0]} this week.`);
     if (near.length) say.push(own.length ? `Only ${NUMBER[own.length].toLowerCase()} ${own.length > 1 ? "fit" : "fits"} in your towns this week, so ${near.length > 1 ? "the rest are" : "the last one is"} nearby.`
@@ -139,7 +141,7 @@ export function blockHtml(pool, line) {
     end.push("Job wording is from the permit, shortened. These jobs are in the attached file too.");
     const quiet = [...new Set(line.towns)].filter((x) => Number.isInteger(pool.no_words?.[x]) && pool.no_words[x] > 0);
     const q = quiet.reduce((a, x) => a + pool.no_words[x], 0);
-    if (q > 1) end.push(`So are ${q} more new building permits in ${list(quiet)} that do not say what the work is.`);
+    if (q > 1) end.push(`So are ${q} more new building permits in ${quiet.length > 3 ? quiet.length + " of your towns" : list(quiet)} that do not say what the work is.`);
     end.push("Want a different trade or different towns here? Reply and tell me.");
   } else {
     groups = pickEveryone(pool);
