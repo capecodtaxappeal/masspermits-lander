@@ -1,0 +1,47 @@
+name: MassPermits ops alarm
+
+# Asks /api/ops-alarm whether the owner must be told that an internal daily job
+# failed, or that the computer that runs it went silent. The function decides,
+# keeps to one email per problem per day, and stays quiet on a good day.
+#
+# GitHub starts scheduled runs late, often by hours. So there are many starts,
+# the function works out the Eastern time itself, and a run that lands after
+# midnight still judges the day before. Do not trust one start.
+#
+# Keyless (GitHub OIDC). The answer holds a count and nothing else, because
+# this log is public.
+
+on:
+  schedule:
+    - cron: "23 14-23 * * 1-5"     # weekdays, hourly
+    - cron: "53 1,4,8,11 * * 2-6"  # the night after each weekday
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "Send the owner a TEST email as if the computer went silent"
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ops-alarm
+  cancel-in-progress: false
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the site to judge and, if needed, email the owner
+        env:
+          DRILL: ${{ inputs.drill && 'silent' || '' }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsS --retry 3 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=masspermits-cron" | jq -r .value)
+          curl -fsS --retry 3 --retry-delay 20 -X POST -H "Authorization: Bearer $TOKEN" \
+            "https://masspermits.com/api/ops-alarm?drill=$DRILL"
+          echo ""
