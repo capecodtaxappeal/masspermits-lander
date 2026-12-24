@@ -30,7 +30,7 @@ fs.appendFileSync(path.join(tmp, "functions/leads.js"), "\nexport { renderPortal
 const load = (rel) => import(pathToFileURL(path.join(tmp, rel)).href);
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const COVERAGE = { live_sources: 77, expected_sources: 140, disclose: true,
+const COVERAGE = { live_sources: 55, towns_in_file: 77, expected_sources: 140, disclose: true,
   monthly_sources: ["Needham, MA", "Lowell, MA", "Waltham, MA"] };
 const FALSE_CLAIMS = [/early each month/i, /a batch early/i, /real and current/i, /\bcurrent\b/i,
   /<b>monthly<\/b>/i, /publish their permits <b>monthly<\/b>/i];
@@ -81,16 +81,16 @@ test("weekly email: no town count, no line; the subject never changes", async ()
   try {
     const ws = await load("functions/api/weekly-send.js");
     const env = { RESEND_API_KEY: "test", FROM_EMAIL: "MassPermits <leads@example.com>" };
-    for (const cov of [null, { note: "reduced coverage" }, { live_sources: null }, { live_sources: "many" }, { live_sources: 0 }]) {
+    for (const cov of [null, { note: "reduced coverage" }, { live_sources: 81 }, { live_sources: 81, towns_in_file: null }, { towns_in_file: "many" }, { towns_in_file: 0 }]) {
       await ws.sendEmail(env, "casey@example.com", "", "UEsDBA==", "", cov);
     }
-    await ws.sendEmail(env, "casey@example.com", "", "UEsDBA==", "", { live_sources: 81, monthly_sources: [] });
+    await ws.sendEmail(env, "casey@example.com", "", "UEsDBA==", "", { live_sources: 55, towns_in_file: 81, monthly_sources: [] });
   } finally {
     globalThis.fetch = realFetch;
   }
-  assert.equal(sent.length, 6);
-  for (const m of sent.slice(0, 5)) assert.ok(!/Massachusetts towns|undefined|NaN|null/.test(m.html), m.html);
-  assert.ok(sent[5].html.includes("<p>This week's file covers 81 Massachusetts towns.</p>"));
+  assert.equal(sent.length, 7);
+  for (const m of sent.slice(0, 6)) assert.ok(!/Massachusetts towns|undefined|NaN|null/.test(m.html), m.html);
+  assert.ok(sent[6].html.includes("<p>This week's file covers 81 Massachusetts towns.</p>"));
   for (const m of sent) assert.equal(m.subject, "Your weekly MassPermits leads");
 });
 

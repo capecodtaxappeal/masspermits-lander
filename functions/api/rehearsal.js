@@ -32,7 +32,7 @@
 
 import { verifyGitHubOIDC } from "./_github-oidc.js";
 import { roBucket } from "./_ro_bucket.js";
-import { gather } from "./_presend.js";
+import { gather, townsInFile } from "./_presend.js";
 import { renderWeekly } from "./_rehearsal_mail.js";
 import { onRequestGet as myLeadsGet } from "./my-leads.js";
 import { onRequestGet as leadsGet } from "../leads.js";
@@ -450,8 +450,9 @@ async function handle(request, env) {
 }
 
 // ── the coverage object weekly-send.js would disclose (weekly-send.js:70-71) ─
-const coverageOf = (status) => (status && ((status.coverage && status.coverage.disclose) || status.degraded)
-  ? (status.coverage || { note: "reduced coverage" }) : null);
+// plus towns_in_file, which weekly-send.js adds for the email.
+const coverageOf = (status, size) => (status && ((status.coverage && status.coverage.disclose) || status.degraded)
+  ? { ...(status.coverage || { note: "reduced coverage" }), towns_in_file: townsInFile(status, size) } : null);
 
 // ── part=seed: C20, Sunday only ─────────────────────────────────────────────
 // Once per date: a seed record for this date that ATTEMPTED a send (sent,
@@ -490,7 +491,7 @@ async function seed(env, rw, roster, buyers, params, out, data) {
   try { zip = await rw.get("latest-weekly.zip"); } catch { zip = null; }
   if (!zip) return { code: "C20.no_bundle", own };
   const status = await readJsonSafe(rw, "refresh-status.json");
-  const m = renderWeekly({ name: SEED_NAME, token: SEED_TOKEN, coverage: coverageOf(status), date: params.date });
+  const m = renderWeekly({ name: SEED_NAME, token: SEED_TOKEN, coverage: coverageOf(status, zip.size), date: params.date });
   const attachments = [{ filename: m.attachmentName, content: base64(await zip.arrayBuffer()) }];
   const results = [];
   for (const s of seeds) {
@@ -686,7 +687,7 @@ async function core(ctx) {
   const sx = mode === "mon-pre" ? { stripe: null, c8: null, priceIds: [], mapped: [] }
     : await stripeSide(env, out, roster, sendLog, sendLogOk, now, mode !== "mon-post");
   const { stripe, priceIds, mapped } = sx;
-  const coverage = coverageOf(inp.status);
+  const coverage = coverageOf(inp.status, inp.weekly ? inp.weekly.size : undefined);
   const c = { facts, dropped, mode, date, now, status: inp.status, heads, inp, sendLog, sendLogOk, roster,
     inboxState, stripe, priceIds, funnel, coverage, weeklySize: inp.weekly ? inp.weekly.size : undefined,
     render: renderWeekly };

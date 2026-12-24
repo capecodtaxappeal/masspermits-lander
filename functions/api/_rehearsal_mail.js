@@ -28,9 +28,11 @@ export function renderWeekly({ name, token, coverage, date }) {
     : "";
   // One plain line with the real town count (Patrick, 2026-12-24). It replaced
   // the coverage box, the subject warning and the comparison with the old
-  // total. live_sources is the number of towns with rows in this very file. No
-  // number, no line: a count we cannot read is never guessed.
-  const towns = coverage ? Number(coverage.live_sources) : 0;
+  // total. towns_in_file is counted from the weekly zip itself when it is built.
+  // Never use live_sources here: that counts the towns that answered that day, so
+  // it misses carried towns (12-23: it said 55, the zip held 80). No number, no
+  // line: a count we cannot read is never guessed.
+  const towns = coverage ? Number(coverage.towns_in_file) : 0;
   const note = Number.isInteger(towns) && towns > 1 ? (
     `<p>This week's file covers ${towns} Massachusetts towns.` +
     (coverage.monthly_sources && coverage.monthly_sources.length

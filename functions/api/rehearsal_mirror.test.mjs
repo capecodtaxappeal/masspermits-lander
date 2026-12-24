@@ -37,10 +37,11 @@ const SUBS = [
 const COVERAGE = { live_sources: 39, expected_sources: 140, disclose: true,
                    monthly_sources: ["Springfield, MA", "Lowell, MA"] };
 
-function world(coverage) {
+function world(coverage, sizeOff = 0) {
   const status = { ok: true, ran_at: new Date(Date.now() - 3600_000).toISOString(),
                    ...(coverage ? { coverage } : { coverage: { ...COVERAGE, disclose: false } }),
-                   bundle: { weekly: { rows: 120, rowset_sha256: "f".repeat(64) } } };
+                   bundle: { weekly: { rows: 120, rowset_sha256: "f".repeat(64), distinct_sources: 80,
+                                       bytes: zipBytes(128).length + sizeOff } } };
   return fakeR2({
     "refresh-status.json": status,
     "subscribers.json": SUBS,
@@ -48,8 +49,8 @@ function world(coverage) {
   });
 }
 
-async function runOnce(ws, coverage) {
-  const r2 = world(coverage);
+async function runOnce(ws, coverage, sizeOff = 0) {
+  const r2 = world(coverage, sizeOff);
   const before = resend.sent.length;
   const dates = [new Date().toISOString().slice(0, 10)];
   const res = await ws.mod.onRequest({
@@ -90,15 +91,28 @@ function compare(bodies, coverage, dates) {
       !bodies.some((b) => JSON.stringify(b.to).includes("old.row@")));
     check(`${label}: every body has one recipient, no cc or bcc`,
       bodies.every((b) => Array.isArray(b.to) && b.to.length === 1 && !("cc" in b) && !("bcc" in b)));
-    const { mismatches, compared } = compare(bodies, coverage, dates);
+    const { mismatches, compared } = compare(bodies, coverage && { ...coverage, towns_in_file: 80 }, dates);
     check(`${label}: subject + html + attachment name === renderWeekly for all 3`,
       compared === 3 && mismatches === 0, `compared ${compared}, mismatches ${mismatches}`);
+  }
+  {
+    // 12-23: the day's count said 55 and the zip held 80. The email gives the zip's own count,
+    // the send log keeps the coverage object exactly as it was, and a status file that
+    // describes another zip (size differs) gives no line at all.
+    const { bodies, r2 } = await runOnce(ws, COVERAGE);
+    check("the email prints the zip's own town count, never live_sources",
+      bodies.length === 3 && bodies.every((b) => b.html.includes("covers 80 Massachusetts towns") && !b.html.includes("39")));
+    const log = JSON.parse(await (await r2.bucket.get("feed-send-log.json")).text());
+    check("the send log's coverage is unchanged", JSON.stringify(log[0].coverage) === JSON.stringify(COVERAGE), JSON.stringify(log[0].coverage));
+    const other = await runOnce(ws, COVERAGE, 7);
+    check("a status file for a different zip gives no town line, and everyone still gets the email",
+      other.bodies.length === 3 && !other.bodies.some((b) => b.html.includes("Massachusetts towns")));
   }
   check("the token-less subscriber's email has no download button",
     !renderWeekly({ name: "", token: "", coverage: null, date: "2026-10-05" }).html.includes("my-leads"));
   check("the coverage render carries the one plain town-count line",
-    renderWeekly({ name: "", token: "", coverage: COVERAGE, date: "2026-10-05" }).html.includes(
-      "<p>This week's file covers 39 Massachusetts towns. Some towns report once a month or less, so their jobs arrive in batches.</p>"));
+    renderWeekly({ name: "", token: "", coverage: { ...COVERAGE, towns_in_file: 80 }, date: "2026-10-05" }).html.includes(
+      "<p>This week's file covers 80 Massachusetts towns. Some towns report once a month or less, so their jobs arrive in batches.</p>"));
 }
 
 // 2. mutation proof: one character of the html changed in the temp COPY

@@ -545,3 +545,14 @@ export function headline(r) {
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const trunc = (s) => (s == null ? "" : String(s).slice(0, 160));
+
+// Used by weekly-send.js and rehearsal.js for the one town-count line in the email.
+// How many towns have jobs in the weekly zip, as counted by the builder from the
+// finished zip. null when the status file describes a different zip (its size does
+// not match the one attached) or carries no count.
+export function townsInFile(status, size) {
+  const w = status && status.bundle && status.bundle.weekly;
+  if (!w || typeof w.distinct_sources !== "number") return null;
+  if (typeof w.bytes === "number" && typeof size === "number" && w.bytes !== size) return null;
+  return w.distinct_sources;
+}

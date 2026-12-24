@@ -21,7 +21,7 @@ import { verifyGitHubOIDC } from "./_github-oidc.js";
 // load and nobody gets mail. The guard is `node presend_replay.mjs`, which
 // imports the same module and exits non-zero if it is broken. Run it before any
 // deploy that touches _presend.js.
-import { lastEtagEntry, deliveryWeekStart, deliveredSince, normEmail } from "./_presend.js";
+import { lastEtagEntry, deliveryWeekStart, deliveredSince, normEmail, townsInFile } from "./_presend.js";
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -191,10 +191,12 @@ export async function onRequest(context) {
         at: new Date().toISOString(), subscribers: todo.length, degraded: !!coverage }));
     } catch (_) { /* never block a delivery on bookkeeping */ }
 
+    // For the email only. `coverage` itself goes into the send log unchanged.
+    const mailCoverage = coverage ? { ...coverage, towns_in_file: townsInFile(status, file.size) } : null;
     const sent = [];
     for (const s of todo) {
       try {
-        const ok = await sendEmail(env, s.email, s.name || "", b64, s.token || "", coverage);
+        const ok = await sendEmail(env, s.email, s.name || "", b64, s.token || "", mailCoverage);
         sent.push({ to: s.email, ok });
       } catch (e) {
         sent.push({ to: s.email, ok: false, error: String(e && e.message || e).slice(0, 120) });
@@ -241,9 +243,11 @@ async function sendEmail(env, to, name, b64, token, coverage) {
     : "";
   // One plain line with the real town count (Patrick, 2026-12-24). It replaced
   // the coverage box, the subject warning and the comparison with the old
-  // total. live_sources is the number of towns with rows in this very file. No
-  // number, no line: a count we cannot read is never guessed.
-  const towns = coverage ? Number(coverage.live_sources) : 0;
+  // total. towns_in_file is counted from the weekly zip itself when it is built.
+  // Never use live_sources here: that counts the towns that answered that day, so
+  // it misses carried towns (12-23: it said 55, the zip held 80). No number, no
+  // line: a count we cannot read is never guessed.
+  const towns = coverage ? Number(coverage.towns_in_file) : 0;
   const note = Number.isInteger(towns) && towns > 1 ? (
     `<p>This week's file covers ${towns} Massachusetts towns.` +
     (coverage.monthly_sources && coverage.monthly_sources.length
