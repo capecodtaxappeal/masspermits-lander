@@ -180,6 +180,11 @@ export async function onRequest(context) {
 
     const b64 = base64(await file.arrayBuffer());
 
+    // JOBS UP FRONT: up to ten of this week's new jobs in the email itself, only for the
+    // customers named in one private file. null = today's email for everyone, and every
+    // problem ends in null (_jobs_up_front.js).
+    const jobs = await jobsUpFront(env, etag);
+
     // ATTEMPT MARKER, written before the first email goes out.
     // The 2026-08-03 miss was invisible because feed-send-log.json is only
     // written AFTER a successful run — so "no send happened" and "the send ran
@@ -196,7 +201,7 @@ export async function onRequest(context) {
     const sent = [];
     for (const s of todo) {
       try {
-        const ok = await sendEmail(env, s.email, s.name || "", b64, s.token || "", mailCoverage);
+        const ok = await sendEmail(env, s.email, s.name || "", b64, s.token || "", mailCoverage, jobs);
         sent.push({ to: s.email, ok });
       } catch (e) {
         sent.push({ to: s.email, ok: false, error: String(e && e.message || e).slice(0, 120) });
@@ -214,7 +219,8 @@ export async function onRequest(context) {
       const log = lo ? JSON.parse(await lo.text()) : [];
       log.unshift({ at: new Date().toISOString(), subscribers: subs.length, sent, coverage,
                     bundle_etag: etag, ...fingerprintOf(status, file),
-                    ...(already ? { already_delivered: already } : {}) });
+                    ...(already ? { already_delivered: already } : {}),
+                    ...(jobs ? { jobs_block_in: jobs.shown } : {}) });
       await env.BUNDLES.put("feed-send-log.json", JSON.stringify(log.slice(0, 12)));
     } catch (_) { /* logging must never fail the send */ }
     // COUNTS ONLY in the response (D28): it is printed into a public Actions
@@ -229,7 +235,26 @@ export async function onRequest(context) {
   }
 }
 
-async function sendEmail(env, to, name, b64, token, coverage) {
+// The import sits inside the try on purpose: this path must never depend on that
+// file loading. Three seconds is the most the paid email will ever wait for it.
+async function jobsUpFront(env, etag) {
+  let timer;
+  try {
+    const load = import("./_jobs_up_front.js").then((m) => m.prepare(env.BUNDLES, etag));
+    const late = new Promise((done) => { timer = setTimeout(done, 3000, null); });
+    return (await Promise.race([load, late])) || null;
+  } catch (_) { return null; } finally { clearTimeout(timer); }
+}
+
+// Today's email with the jobs in it, or today's email. It can only ever get longer.
+function withJobs(jobs, html, to) {
+  try {
+    const out = jobs ? jobs.put(html, to) : html;
+    return typeof out === "string" && out.length > html.length ? out : html;
+  } catch (_) { return html; }
+}
+
+async function sendEmail(env, to, name, b64, token, coverage, jobs) {
   const first = name ? " " + name.split(" ")[0] : "";
   const d = new Date().toISOString().slice(0, 10);
   // Self-serve download button — the always-works fallback when a spam filter
@@ -271,7 +296,7 @@ async function sendEmail(env, to, name, b64, token, coverage) {
     body: JSON.stringify({
       from: env.FROM_EMAIL, to: [to],
       subject: "Your weekly MassPermits leads",
-      html,
+      html: withJobs(jobs, html, to),
       attachments: [{ filename: `MassPermits-weekly-${d}.zip`, content: b64 }],
     }),
   });
