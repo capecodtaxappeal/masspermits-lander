@@ -135,6 +135,12 @@ test("D26 /leads portal: the same plain town line as the email, no box", async (
     assert.ok(!b.includes("Massachusetts towns") && !/undefined|NaN|null/.test(b), JSON.stringify(bundle));
   }
   assert.ok((await show({ ...base, coverage: { ...asStored, monthly_sources: [] } })).includes("covers 77 Massachusetts towns.</p>"));
+  // The zip's size cannot be read: the count cannot be proved, so no line.
+  for (const size of [null, "4321"]) {
+    assert.ok(!(await show(base, size)).includes("Massachusetts towns"), "size " + size);
+  }
+  // The file is refreshed every day, so the page never names a refresh day.
+  assert.ok(!/next refresh/i.test(banner), banner);
   // A real problem still turns it amber, and the town line stays plain.
   const drift = await show({ ...base, ran_at: undefined });
   assert.ok(drift.includes("mp-note mp-amber") && drift.includes("covers 77 Massachusetts towns"));

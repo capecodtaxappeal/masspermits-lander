@@ -211,8 +211,9 @@ async function renderPortal(context, token, sub) {
   // so it never turns the banner amber. The count is the zip's own, taken when it was
   // built. No number, no line: a count we cannot read is never guessed.
   const cov = status && status.coverage ? status.coverage : null;
-  const towns = (cov && cov.disclose) || (status && status.degraded)
-    ? Number(townsInFile(status, hZip && hZip.size)) : 0;
+  // The zip's size must be readable too: it is what proves the count is this zip's.
+  const towns = ((cov && cov.disclose) || (status && status.degraded)) && hZip && typeof hZip.size === "number"
+    ? Number(townsInFile(status, hZip.size)) : 0;
   const townLine = Number.isInteger(towns) && towns > 1
     ? "<p>This week's file covers " + towns + " Massachusetts towns." +
       (cov && Array.isArray(cov.monthly_sources) && cov.monthly_sources.length
@@ -221,7 +222,7 @@ async function renderPortal(context, token, sub) {
 
   // ---- GREY (§2.5, otherwise) ----
   const refreshed = Number.isFinite(tRan) ? iso(tRan) : (Number.isFinite(tHtml) ? iso(tHtml) : "");
-  const grey = "<p>Data refreshed " + esc(refreshed) + ". Next refresh Monday." +
+  const grey = "<p>Data refreshed " + esc(refreshed) + "." +
     (Number.isFinite(tHtml) ? " <span class=\"mp-dim\">This page published " + esc(iso(tHtml)) + ".</span>" : "") +
     "</p>";
 
