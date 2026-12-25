@@ -40,8 +40,16 @@ export async function onRequestPost(context) {
     // Stripe webhook destination to also subscribe to customer.subscription.deleted.)
     if (event.type === "customer.subscription.deleted") {
       const o = (event.data && event.data.object) || {};
-      const n = await deactivateSubscriber(env, o.customer, o);
-      return json({ ok: true, deactivated: n });
+      const { n, kept } = await cancelSubscription(env, o);
+      if (kept) {
+        await notifyOwner(env, "One of two subscriptions was cancelled: still active",
+          `<div style="font-family:sans-serif;max-width:560px">
+           <p><b>${escapeHtml(kept)}</b> cancelled one subscription and still has another one open
+           in Stripe, so the weekly feed keeps going.</p>
+           <p style="color:#667;font-size:13px">If they meant to leave, cancel the other one in
+           Stripe too.</p></div>`);
+      }
+      return json({ ok: true, deactivated: n, ...(kept ? { still_subscribed: true } : {}) });
     }
 
     // A FAILING PAYMENT WAS COMPLETELY INVISIBLE TO US. This event was not
@@ -157,8 +165,10 @@ export async function onRequestPost(context) {
     // subscriber marked as failing forever.
     if (event.type === "invoice.paid" || event.type === "invoice.payment_succeeded") {
       const o = (event.data && event.data.object) || {};
-      await clearPaymentIssue(env, o.customer,
-        o.customer_email || (o.customer_details && o.customer_details.email) || "");
+      try {
+        await clearPaymentIssue(env, o.customer,
+          o.customer_email || (o.customer_details && o.customer_details.email) || "");
+      } catch { /* a stale flag is harmless; a renewal that gets no file is not */ }
     }
 
     const decision = decideDelivery(event);
@@ -186,6 +196,35 @@ export async function onRequestPost(context) {
       }
     }
 
+    // ENROL FIRST. The Monday list is the product; the welcome file is a courtesy.
+    // Anything below may fail and be retried by Stripe, and the retry finds the
+    // same row, so a buyer is on the list from the first event that can be saved.
+    let dlToken = "";
+    if (kind === "monthly" && ((event.data && event.data.object) || {}).mode === "subscription") {
+      let row;
+      try {
+        row = await addSubscriber(env, email, event);
+      } catch (e) {
+        await notifyOwner(env, "ACTION: a paying signup could not be saved",
+          `<div style="font-family:sans-serif;max-width:560px">
+           <h2 style="color:#b91c1c">A paying signup is not on the Monday list yet</h2>
+           <p><b>${escapeHtml(email)}</b> paid, and the subscriber list could not be saved.</p>
+           <p>Stripe tries again by itself for up to three days, and no welcome email goes out
+           until it works. If this message keeps coming, check that they are on the list before
+           Monday.</p></div>`);
+        throw e;   // 500, so Stripe retries. No customer mail has gone out.
+      }
+      dlToken = row.token;
+      if (row.doubled) {
+        await notifyOwner(env, "A subscriber may be paying twice",
+          `<div style="font-family:sans-serif;max-width:560px">
+           <p><b>${escapeHtml(email)}</b> was already an active subscriber and has just started a
+           second subscription.</p>
+           <p style="color:#667;font-size:13px">Check in Stripe that both are meant. Cancelling
+           either one keeps their weekly feed going on the other.</p></div>`);
+      }
+    }
+
     const file = await env.BUNDLES.get(bundleKey);
     if (!file) return json({ ok: false, error: `bundle ${bundleKey} not in R2` }, 500);
     const bytes = await file.arrayBuffer();
@@ -195,12 +234,6 @@ export async function onRequestPost(context) {
     let myCode = "";
     if (kind === "monthly") {
       try { myCode = await mintReferralCode(env, email); } catch (e) { /* non-fatal */ }
-    }
-
-    // Subscriber record FIRST, so its download token can go in the email.
-    let dlToken = "";
-    if (kind === "monthly" && ((event.data && event.data.object) || {}).mode === "subscription") {
-      dlToken = await addSubscriber(env, email, event);
     }
 
     await sendEmail(env, email, kind, ref, bytes, bundleKey, myCode, dlToken);
@@ -285,6 +318,35 @@ function decideDelivery(event) {
   return null;
 }
 
+// Every roster writer in this file goes through here. It uses the body and etag from the same read. A failed
+// condition means another writer won; discard our list and recompute its change
+// on the new snapshot. Keep the work bounded so contention is retryable before
+// any caller reaches customer mail.
+async function updateSubscriberRoster(env, change, { create = false, missing } = {}) {
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const cur = await env.BUNDLES.get("subscribers.json");
+      if (!cur && !create) return missing;
+      const list = cur ? JSON.parse(await cur.text()) : [];
+      if (!Array.isArray(list)) throw new Error("invalid subscriber roster");
+      if (cur && (typeof cur.etag !== "string" || !cur.etag)) {
+        throw new Error("missing subscriber roster version");
+      }
+      const result = change(list);
+      if (!result.changed) return result.value;
+      const saved = await env.BUNDLES.put("subscribers.json", JSON.stringify(list), {
+        onlyIf: cur ? { etagMatches: cur.etag } : { etagDoesNotMatch: "*" },
+      });
+      if (saved === null) continue;
+      if (!saved) throw new Error("missing subscriber roster write result");
+      return result.value;
+    }
+  } catch {
+    throw new Error("subscriber roster update unavailable");
+  }
+  throw new Error("subscriber roster update unavailable");
+}
+
 // Maintain the weekly-feed subscriber list in R2 (read by /api/weekly-send).
 // RETURNS the subscriber's download token so the purchase email can link to
 // /api/my-leads. It used to return nothing and run AFTER the email was sent,
@@ -292,53 +354,135 @@ function decideDelivery(event) {
 async function addSubscriber(env, email, event) {
   try {
     const o = (event.data && event.data.object) || {};
-    const cur = await env.BUNDLES.get("subscribers.json");
-    const list = cur ? JSON.parse(await cur.text()) : [];
-    const existing = list.find((s) => s.email === email);
-    if (existing) {
-      // Re-subscribe after a cancellation, or a second checkout. Reactivate and
-      // backfill anything missing rather than creating a duplicate row.
-      let changed = false;
-      if (existing.active === false) { existing.active = true; delete existing.cancelled; changed = true; }
-      if (!existing.token) { existing.token = crypto.randomUUID().replace(/-/g, ""); changed = true; }
-      // REPLACE the Stripe customer id, do not merely backfill a missing one.
-      //
-      // A re-subscription after a cancellation arrives as a NEW Stripe customer
-      // id for the SAME email. The old form only filled the field when it was
-      // absent, so the row went on naming the DEAD customer. When Stripe later
-      // cancelled that dead customer, deactivateSubscriber matched this row by
-      // its stale id and switched off someone who was paying under the new one.
-      // That is exactly what happened on 2026-08-31: a subscriber who had
-      // re-subscribed on 08-18 was dropped from the 08-31, 09-07 and 09-14
-      // sends while still being billed, and nothing in the system disagreed.
-      //
-      // The newest completed checkout is the most recent truth about which
-      // Stripe customer this email pays as, so it wins.
-      if (o.customer && existing.customer !== o.customer) {
-        existing.customer = o.customer;
-        changed = true;
+    const subId = stripeId(o.subscription);
+    const customer = stripeId(o.customer);
+    return await updateSubscriberRoster(env, (list) => {
+      // Trimmed and case-insensitive, like every other lookup here and in
+      // weekly-send.js. If an old duplicate is on file, the row that is not
+      // cancelled wins, so a stale row is never revived over a live one.
+      const key = String(email || "").trim().toLowerCase();
+      const same = list.filter((s) => s && String(s.email || "").trim().toLowerCase() === key);
+      const existing = same.find((s) => s.active !== false) || same[0];
+      if (existing) {
+        // Which Stripe subscriptions pay for this row. Read BEFORE the row is
+        // reactivated or moved to the new customer below.
+        const noted = noteSubscription(existing, subId, customer);
+        // Re-subscribe after a cancellation, or a second checkout. Reactivate and
+        // backfill anything missing rather than creating a duplicate row.
+        let changed = noted.changed;
+        if (existing.active === false) { existing.active = true; delete existing.cancelled; changed = true; }
+        if (!existing.token) { existing.token = crypto.randomUUID().replace(/-/g, ""); changed = true; }
+        // REPLACE the Stripe customer id, do not merely backfill a missing one.
+        //
+        // A re-subscription after a cancellation arrives as a NEW Stripe customer
+        // id for the SAME email. The old form only filled the field when it was
+        // absent, so the row went on naming the DEAD customer. When Stripe later
+        // cancelled that dead customer, deactivateSubscriber matched this row by
+        // its stale id and switched off someone who was paying under the new one.
+        // That is exactly what happened on 2026-08-31: a subscriber who had
+        // re-subscribed on 08-18 was dropped from the 08-31, 09-07 and 09-14
+        // sends while still being billed, and nothing in the system disagreed.
+        //
+        // The newest completed checkout is the most recent truth about which
+        // Stripe customer this email pays as, so it wins.
+        if (customer && existing.customer !== customer) {
+          existing.customer = customer;
+          changed = true;
+        }
+        return { changed, value: { token: existing.token || "", doubled: noted.doubled } };
       }
-      if (changed) await env.BUNDLES.put("subscribers.json", JSON.stringify(list));
-      return existing.token || "";
-    }
-    {
       const token = crypto.randomUUID().replace(/-/g, "");
       list.push({
         email,
         name: (o.customer_details && o.customer_details.name) || "",
-        customer: o.customer || "", // Stripe customer id — used to match cancellations
+        customer, // Stripe customer id — used to match cancellations
+        ...(subId ? { subscriptions: [{ id: subId, customer }] } : {}),
         since: new Date().toISOString().slice(0, 10),
         active: true,
         // self-serve download token for the /api/my-leads fallback link
         token,
       });
-      await env.BUNDLES.put("subscribers.json", JSON.stringify(list));
-      return token;
-    }
-  } catch (e) {
-    /* non-fatal — the bundle still goes out, just without the link */
+      return { changed: true, value: { token, doubled: false } };
+    }, { create: true });
+  } catch {
+    // The caller has not attempted customer mail yet. Keep this retryable.
+    throw new Error("subscriber enrollment unavailable");
   }
-  return "";
+}
+
+const stripeId = (v) => (typeof v === "string" ? v : (v && v.id) || "");
+
+// Record that this subscription pays for this row. `doubled` is true when an
+// ACTIVE row gains a second one. Rows written before this field existed carry
+// only a customer id: when a live row like that is paid for by a NEW customer,
+// the old customer's subscription (id unknown) is kept as an entry too, because
+// it is still billing until Stripe says it ended.
+function noteSubscription(row, subId, customer) {
+  if (!subId) return { changed: false, doubled: false };
+  const subs = Array.isArray(row.subscriptions) ? row.subscriptions : [];
+  if (subs.some((x) => x && x.id === subId)) return { changed: false, doubled: false };
+  if (!subs.length && row.active !== false && row.customer && row.customer !== customer) {
+    subs.push({ id: "", customer: row.customer });
+  }
+  const doubled = row.active !== false && subs.length > 0;
+  subs.push({ id: subId, customer });
+  row.subscriptions = subs;
+  return { changed: true, doubled };
+}
+
+// customer.subscription.deleted. A person can hold two subscriptions (they paid
+// twice, or re-subscribed while an old card was still being retried). Ending one
+// must not switch off the person still paying for the other, so a row that lists
+// its subscriptions is switched off only when the last one ends. Rows without the
+// list behave exactly as before (matchesForRevoke).
+// Returns { n: rows switched off, kept: email of a row that stays on, or "" }.
+async function cancelSubscription(env, o) {
+  const customerId = stripeId(o.customer), subId = stripeId(o.id);
+  const byEmail = String(o.customer_email ||
+    (o.customer_details && o.customer_details.email) || "").toLowerCase();
+  if (!customerId && !byEmail) return { n: 0, kept: "" };
+  const { n, kept, superseded } = await updateSubscriberRoster(env, (list) => {
+    let n = 0, kept = "", changed = false, superseded = 0;
+    for (const s of list) {
+      const subs = s && Array.isArray(s.subscriptions) ? s.subscriptions : [];
+      if (!subs.length) {
+        const hit = matchesForRevoke(s, customerId, byEmail);
+        if (hit === "superseded") { superseded++; continue; }
+        if (!hit || s.active === false) continue;
+      } else {
+        let i = subs.findIndex((x) => x && x.id && x.id === subId);
+        if (i < 0) i = subs.findIndex((x) => x && !x.id && customerId && x.customer === customerId);
+        if (i < 0) continue;   // some other subscription of theirs, not one that pays for this row
+        subs.splice(i, 1);
+        changed = true;
+        if (subs.length) {
+          const left = subs[subs.length - 1];
+          if (left && left.customer) s.customer = left.customer;
+          if (s.active !== false) kept = String(s.email || "");
+          continue;
+        }
+        delete s.subscriptions;
+        if (s.active === false) continue;
+      }
+      s.active = false;
+      s.cancelled = new Date().toISOString().slice(0, 10);
+      n++; changed = true;
+    }
+    return { changed, value: { n, kept, superseded } };
+  }, { missing: { n: 0, kept: "", superseded: 0 } });
+  logSuperseded(customerId, superseded);
+  return { n, kept };
+}
+
+// An ignored cancellation is the signal that someone re-subscribed under a new
+// Stripe customer. It is not an error, but it is the exact condition that used
+// to cut a paying customer off in silence, so say so out loud.
+function logSuperseded(customerId, rows) {
+  if (!rows) return;
+  try {
+    console.log(JSON.stringify({ evt: "cancellation_superseded", customerId, rows,
+      note: "row holds a different Stripe customer id; not revoked" }));
+  } catch (_) { /* logging must never break the webhook */ }
 }
 
 // Flip a subscriber to inactive when their Stripe subscription is deleted.
@@ -378,10 +522,7 @@ async function deactivateSubscriber(env, customerId, evObj) {
   const byEmail = ((evObj && (evObj.customer_email ||
     (evObj.customer_details && evObj.customer_details.email))) || "").toLowerCase();
   if (!customerId && !byEmail) return 0;
-  try {
-    const cur = await env.BUNDLES.get("subscribers.json");
-    if (!cur) return 0;
-    const list = JSON.parse(await cur.text());
+  const { n, superseded } = await updateSubscriberRoster(env, (list) => {
     let n = 0;
     let superseded = 0;
     for (const s of list) {
@@ -393,20 +534,10 @@ async function deactivateSubscriber(env, customerId, evObj) {
         n++;
       }
     }
-    if (n) await env.BUNDLES.put("subscribers.json", JSON.stringify(list));
-    // An ignored cancellation is the signal that someone re-subscribed under a new
-    // Stripe customer. It is not an error, but it is the exact condition that used
-    // to cut a paying customer off in silence, so say so out loud.
-    if (superseded) {
-      try {
-        console.log(JSON.stringify({ evt: "cancellation_superseded", customerId,
-          rows: superseded, note: "row holds a different Stripe customer id; not revoked" }));
-      } catch (_) { /* logging must never break the webhook */ }
-    }
-    return n;
-  } catch (e) {
-    return 0;
-  }
+    return { changed: n > 0, value: { n, superseded } };
+  }, { missing: { n: 0, superseded: 0 } });
+  logSuperseded(customerId, superseded);
+  return n;
 }
 
 // Mark a subscriber whose payment failed. Returns true if a record matched.
@@ -415,10 +546,7 @@ async function deactivateSubscriber(env, customerId, evObj) {
 async function flagPaymentIssue(env, customerId, email, detail) {
   const byEmail = (email || "").toLowerCase();
   if (!customerId && !byEmail) return false;
-  try {
-    const cur = await env.BUNDLES.get("subscribers.json");
-    if (!cur) return false;
-    const list = JSON.parse(await cur.text());
+  return updateSubscriberRoster(env, (list) => {
     let hit = false;
     for (const s of list) {
       const match = (customerId && s.customer === customerId) ||
@@ -429,19 +557,15 @@ async function flagPaymentIssue(env, customerId, email, detail) {
       s.payment_failing = new Date().toISOString().slice(0, 10);
       s.payment_detail = detail || {};
     }
-    if (hit) await env.BUNDLES.put("subscribers.json", JSON.stringify(list));
-    return hit;
-  } catch { return false; }
+    return { changed: hit, value: hit };
+  }, { missing: false });
 }
 
 // Payment went through after a failure: drop the flag.
 async function clearPaymentIssue(env, customerId, email) {
   const byEmail = (email || "").toLowerCase();
   if (!customerId && !byEmail) return;
-  try {
-    const cur = await env.BUNDLES.get("subscribers.json");
-    if (!cur) return;
-    const list = JSON.parse(await cur.text());
+  return updateSubscriberRoster(env, (list) => {
     let changed = false;
     for (const s of list) {
       const match = (customerId && s.customer === customerId) ||
@@ -454,8 +578,8 @@ async function clearPaymentIssue(env, customerId, email) {
         changed = true;
       }
     }
-    if (changed) await env.BUNDLES.put("subscribers.json", JSON.stringify(list));
-  } catch { /* never block a successful delivery on bookkeeping */ }
+    return { changed };
+  });
 }
 
 // One place to reach the owner. Never throws: a failed alert must not turn into
