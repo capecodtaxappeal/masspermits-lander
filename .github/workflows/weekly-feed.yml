@@ -9,8 +9,12 @@ name: MassPermits weekly feed
 
 # retrigger: 2026-12-28 send for the Monday 2026-12-28 delivery (schedule had not fired by 08:25 ET)
 on:
-  schedule:
-    - cron: "0 13 * * 1"   # every Monday 13:00 UTC = 8am ET in winter (EST); 9am ET once daylight time starts in March
+  # NO SCHEDULE HERE. The Cloudflare timer masspermits-monday-clock starts this job at
+  # 8:00 AM Eastern through workflow_dispatch. GitHub starts its own timers hours late, and a
+  # late second start after a half-done send would mail everybody twice.
+  # Way back: put these two lines back when the Cloudflare timer is off.
+  #   schedule:
+  #     - cron: "0 13 * * 1"
   workflow_dispatch: {}      # allows a manual "Run workflow" click too
   push:
     branches: [main]
@@ -36,6 +40,9 @@ jobs:
         run: |
           OIDC=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=masspermits-cron" | jq -r .value)
-          curl -fsS --retry 3 -X POST -H "Authorization: Bearer $OIDC" \
+          # No --retry here: after a send that broke half way, curl would post again and mail
+          # everybody twice. A failed start is picked up by send-watchdog.yml, which reads the
+          # attempt mark first and sends only when nothing was sent.
+          curl -fsS -X POST -H "Authorization: Bearer $OIDC" \
             https://masspermits.com/api/weekly-send
           echo ""
