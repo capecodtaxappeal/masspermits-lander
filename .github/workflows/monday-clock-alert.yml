@@ -1,0 +1,79 @@
+name: MassPermits Monday clock alert
+
+# Mails the owner one short note when the Monday clock (a Cloudflare timer) could not
+# do its step, when its GitHub key is about to run out, or as a test on set-up day.
+# Started only by that timer or by hand. No schedule and no push start, so a push runs nothing.
+# It mails ONLY the owner (/api/mail-owner, address fixed on the server). It starts no other
+# job and reads no customer data. The two inputs are checked against fixed patterns.
+# It reaches ONE address: the site setting OWNER_EMAIL, or patrick@ when that is empty. Every subject
+# begins with "MassPermits alarm", the same as the other alarm (ops-alarm.js).
+# What it cannot report: a dead key, because starting this file needs that same key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "short reason code"
+        required: false
+        default: "test"
+        type: string
+      expires:
+        description: "last day of the key (YYYY-MM-DD)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: monday-clock-alert
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mail the owner one note
+        env:
+          REASON: ${{ inputs.reason }}
+          EXPIRES: ${{ inputs.expires }}
+        run: |
+          set -euo pipefail
+          [[ "$REASON" =~ ^[a-z_]{1,40}$ ]] || REASON="unreadable"
+          [[ "$EXPIRES" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || EXPIRES="a day GitHub did not name"
+          NEXT="Tell Claude: the Monday timer needs a look."
+          case "$REASON" in
+            test)
+              SUBJ="MassPermits alarm: test, the Monday timer can reach you"
+              HEAD="Test: the Monday timer works and can reach you."
+              NEXT="Tell Claude that you saw this note, and in which inbox." ;;
+            key_expires_soon)
+              SUBJ="MassPermits alarm: the Monday timer needs a new key"
+              HEAD="The GitHub key of the Monday timer stops working on $EXPIRES."
+              NEXT="Tell Claude: the Monday timer needs a new key. It takes about 5 minutes." ;;
+            earlier_run_failed)
+              SUBJ="MassPermits alarm: check the Monday email"
+              HEAD="At least one Monday email job did not finish well this morning, so the timer did not start another one." ;;
+            send_still_going)
+              SUBJ="MassPermits alarm: check the Monday email"
+              HEAD="The Monday email job was still waiting or running at the safety check." ;;
+            cannot_read_github)
+              SUBJ="MassPermits alarm: check the Monday email"
+              HEAD="The timer could not read GitHub, so it did not start the safety check." ;;
+            start_failed)
+              SUBJ="MassPermits alarm: check the Monday email"
+              HEAD="GitHub did not accept the start of a Monday job." ;;
+            *)
+              SUBJ="MassPermits alarm: check the Monday email"
+              HEAD="The Monday timer could not do its step ($REASON)." ;;
+          esac
+          BODY=$(jq -n -r --arg h "$HEAD" --arg n "$NEXT" '"<h2>" + $h + "</h2><p>" + $n + "</p>"')
+          TOKEN=$(curl -fsS --retry 3 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=masspermits-cron" | jq -r .value)
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/html" \
+            --data-binary "$BODY" \
+            "https://masspermits.com/api/mail-owner?subject=$(jq -rn --arg s "$SUBJ" '$s|@uri')"
+          echo ""
