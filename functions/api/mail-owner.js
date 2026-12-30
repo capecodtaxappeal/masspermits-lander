@@ -20,10 +20,15 @@ export async function onRequestPost(context) {
   if (!html || html.length > MAX_BYTES) return json({ error: "bad body size" }, 400);
 
   const owner = env.OWNER_EMAIL || "patrick@masspermits.com";
+  // An alarm goes to every address of the other owner alarm (ops-alarm.js): the
+  // server setting OPS_ALARM_TO, comma separated. Everything else: the owner only.
+  const to = subject.startsWith("MassPermits alarm")
+    ? String(env.OPS_ALARM_TO || owner).split(",").map((s) => s.trim()).filter(Boolean)
+    : [owner];
   const resp = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env.FROM_EMAIL, to: [owner], subject, html }),
+    body: JSON.stringify({ from: env.FROM_EMAIL, to, subject, html }),
   });
   if (!resp.ok) return json({ ok: false, error: "resend " + resp.status }, 502);
   // {ok:true} only (D29, 2026-09-27). Every caller is a workflow that prints
